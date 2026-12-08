@@ -33,12 +33,13 @@ const HOLI = ["2026-12-24", "2026-12-25", "2026-12-31", "2027-01-01"];
 
 // ======================== État ========================
 const DEF = { v: 1, blocks: {}, moved: {}, hidden: {}, extra: [], examTime: {}, ortho: {}, msp: {}, meals: {}, sport: {}, shop: {}, light: {}, mspJ: {}, mission: {},
-  set: { anatOk: 670, anatTotal: 2987, anatKo: 142, orthoFin: "2026-12-24", orthoApres: false, anatUrl: "../ANATPARFAITJADE/", orthoUrl: "../OTRPARFAITJADE/", mspUrl: "../MSPARFAITJADE/" } };
+  set: { anatOk: 908, anatTotal: 3149, anatKo: 163, orthoFin: "2026-12-24", orthoApres: false, anatUrl: "../ANATPARFAITJADE/", orthoUrl: "../OTRPARFAITJADE/", mspUrl: "../MSPARFAITJADE/" } };
 let ST = loadK(KEY, null) || {};
 for (const k in DEF) if (ST[k] === undefined) ST[k] = JSON.parse(JSON.stringify(DEF[k]));
 ST.set = { ...DEF.set, ...ST.set };
 if (["../appli-ortho/", "../ortho-4e/"].includes(ST.set.orthoUrl)) ST.set.orthoUrl = DEF.set.orthoUrl; if (["../revisions-msp/", "../quemsp/"].includes(ST.set.mspUrl)) ST.set.mspUrl = DEF.set.mspUrl; if (ST.set.anatUrl === "../dernierjade/") ST.set.anatUrl = DEF.set.anatUrl;
 for (const id in ST.msp) if (typeof ST.msp[id] === "string" && !(ST.mspJ[id] || []).length) ST.mspJ[id] = [ST.msp[id]];
+if (+ST.set.anatOk === 670 && +ST.set.anatTotal === 2987) Object.assign(ST.set, { anatOk: 908, anatKo: 163, anatTotal: 3149 }); // chiffres réels du 8 décembre
 const save = () => { saveK(KEY, ST); PLAN = null; };
 let PLAN = null;
 
@@ -55,12 +56,12 @@ const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); retur
 function anatStats() {
   const P = loadK("revanat-progress-v1", {}) || {}, blocks = ANB.map(b => ({ ...b, ok: 0, ko: 0 })), t0 = startOfToday();
   let ok = 0, ko = 0, todayN = 0, todayOk = 0, seen = 0, ok2 = 0; const tF = +pd(FEB1);
-  for (const id in P) { const p = P[id]; if (!p || typeof p !== "object") continue; const i = AHASH[hash(id)]; if (i === undefined) continue; seen++;
-    if (p.r) { ok++; blocks[i].ok++; if ((p.t || 0) >= tF) ok2++; } else { ko++; blocks[i].ko++; }
+  for (const id in P) { const p = P[id]; if (!p || typeof p !== "object") continue; if (!("r" in p)) continue; const i = AHASH[hash(id)]; seen++;
+    if (p.r) { ok++; if (i !== undefined) blocks[i].ok++; if ((p.t || 0) >= tF) ok2++; } else { ko++; if (i !== undefined) blocks[i].ko++; }
     if ((p.t || 0) >= t0) { todayN++; if (p.r) todayOk++; } }
   const live = seen > 0;
   if (!live) { ok = +ST.set.anatOk || 0; ko = +ST.set.anatKo || 0; }
-  const total = live ? ANAT_TOTAL : +ST.set.anatTotal || ANAT_TOTAL;
+  const total = Math.max(ANAT_TOTAL, +ST.set.anatTotal || 0, ok + ko);
   blocks.forEach(b => { b.todo = b.n - b.ok - b.ko; });
   return { live, ok, ko, ok2, rest2: total - ok2, total, todo: total - ok - ko, rest: total - ok, todayN, todayOk, blocks };
 }
