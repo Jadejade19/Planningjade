@@ -1,0 +1,91 @@
+PLANNING KINÉ : TON PLANNING DE RÉVISIONS DU 9 DÉCEMBRE AU 20 MAI
+====================================================================
+
+NOUVEAU (mise à jour du 8 décembre)
+-----------------------------------
+- Le planning commence le 9 décembre et va jusqu'au 20 mai.
+- 🎯 Mission du jour (en haut de « Révisions » et du planning) : Z cours d'ortho, R fiches MSP, T questions d'anat.
+  Elle est fixée à la 1re ouverture du jour. Si tu en fais plus, c'est noté (« +N en plus ») et les jours suivants
+  s'allègent. Si tu en fais moins, le reste est réparti tout seul sur les jours suivants. « Les jours précédents »
+  garde l'historique (fait / prévu).
+- Objectifs tenus automatiquement :
+    · Ortho (4 janvier) : chaque cours vu au plus tard 5 jours avant, puis revu au moins 3 fois (méthode des J,
+      jusqu'à 7 si le temps le permet). Si tu prends du retard, les écarts entre rappels se resserrent.
+    · Anat : tous les QCM faits et réussis au 1er février (tout vu au 27 janvier), puis chacun réussi une 2e fois
+      entre le 2 février et le 15 mai.
+    · MSP : toutes les fiches vues au 27 janvier, puis revues 8 fois (méthode des J) avant le 15 mai.
+- Chaque cours d'ortho et chaque fiche MSP a son propre créneau dans le planning (un à la fois).
+  Les rappels MSP ont leur section dans « Révisions », avec « ✔ Revue ».
+- « ➕ En faire plus » : les prochains cours / fiches, à cocher si tu veux prendre de l'avance.
+- 🚆 Train : propose tes QCM d'anat (bouton « Ouvrir les QCM d'anat » quand tu touches le trajet).
+
+CE QU'IL Y A DEDANS (10 fichiers)
+---------------------------------
+- 🗓️ Planning : de 7h à 23h, en vue jour, 3 jours ou semaine.
+    · 🏫 Tes cours et 🎓 ton examen d'ortho (lundi 4 janvier) sont fixes 🔒 : impossible de les déplacer.
+    · 🚆 1 h de train est ajoutée automatiquement avant et après chaque cours (le jeudi 10 décembre, les deux cours
+      se suivent : un seul aller le matin et un seul retour après 16h).
+    · Bouton « ＋ Plage » : ajoute tes propres plages (titre, emoji, couleur, note).
+    · Glisser-déposer : tout ce qui n'a pas de cadenas se déplace, aussi vers un autre jour en vue 3 jours
+      ou semaine (sur téléphone : appui long, puis glisse).
+    · Durée : tire la petite barre en haut ou en bas d'une plage pour mettre l'heure où tu as vraiment commencé
+      ou fini. Pour l'envoyer une autre semaine : touche-la, change le jour (et les heures), « Enregistrer ».
+    · Touche une plage pour voir son contenu (liste des cours à revoir, recette, séance de sport…).
+- 📚 Révisions : chaque jour, quoi faire dans tes 3 applis, avec des boutons qui ouvrent directement le bon chapitre.
+    · ORTHO (pour le 4 janvier) : les 77 chapitres de ton appli ortho ont leur 1er passage réparti jusqu'au
+      24 décembre (≈ 4 par jour). Méthode des J : quand tu coches « ✔ Fait », le rappel suivant apparaît
+      le lendemain, puis 3 jours, 5, 7, 14, 21 et 30 jours après le passage précédent, comptés à partir du jour
+      où tu l'as vraiment fait. Un rappel n'apparaît jamais en avance. Les 2 et 3 janvier : examen blanc.
+    · MSP (pour le 31 janvier) : les 128 fiches, réparties selon le nombre de QCM qu'il te reste
+      (OTR d'abord pour aller avec l'ortho, puis neuro, respi, sport, gériatrie). Moins de MSP jusqu'à l'examen
+      d'ortho, plus en janvier. Une fiche se coche toute seule quand 90 % de ses QCM sont réussis.
+    · ANAT (pour le 31 janvier) : le nombre de QCM du jour pour finir tes 2 317 QCM restants (2 987 - 670),
+      les échecs d'abord, avec 2 thèmes suggérés. Les jours de cours, une partie se fait dans le train.
+    · « 🌙 Alléger cette journée » si tu es fatiguée : le reste se répartit sur les autres jours.
+    · Le 24, le 25, le 31 décembre et le 1er janvier sont plus légers. Rien d'autre n'est prévu le jour de l'examen.
+- 🍲 Repas : petit-déjeuner et dîner pour chaque jour (moins de 15 min de préparation), avec recette, temps,
+  protéines et prix estimé. Change un plat avec la liste déroulante. Liste de courses de la semaine (courses le
+  samedi), cochable, avec le total : environ 65 € la 1re semaine (il faut tout acheter), puis 35 à 45 € par
+  semaine, ce qui laisse de la marge pour tes midis sur tes 70 €. Les prix sont des ESTIMATIONS de supermarché
+  (marques distributeur) : ils varient selon le magasin.
+  Pas de poisson ; viande : seulement poulet, jambon et steak haché (saucisson non utilisé, trop salé pour tous
+  les jours). Fruits et légumes de saison. Les conseils nutrition sont des repères généraux, pas un avis médical.
+- 🏋️ Sport : 3 séances fessiers par semaine (lundi A, mercredi B, samedi C), exercices, séries, répétitions, repos,
+  conseils de technique, et une case pour noter tes charges (l'appli te rappelle la dernière). Semaine allégée
+  avant l'examen. Repères généraux : demande à un coach de ta salle de vérifier ta technique au début.
+- 🎓 Cours & exams : la liste, l'heure de l'examen à préciser (le train s'ajoute alors), l'ajout d'un autre cours
+  ou examen (lui aussi fixe), et les réglages (sauvegarde, date limite ortho, chiffres d'anat…).
+
+
+LE LIEN AVEC TES APPLIS ANAT, ORTHO ET MSP
+------------------------------------------
+Le planning lit directement ta progression (sans rien modifier) :
+  - anat : jadejade19.github.io/ANATPARFAITJADE/
+  - ortho : jadejade19.github.io/OTRPARFAITJADE/
+  - MSP : jadejade19.github.io/MSPARFAITJADE/
+Ça marche seulement si les 4 applis sont sur le même site (jadejade19.github.io) et ouvertes dans le même
+navigateur du même téléphone. Sinon, le planning utilise tes chiffres d'anat (Cours & exams → Réglages) et
+les boutons « Ouvrir » mènent quand même aux bonnes pages.
+Les récompenses (XP, croquettes, animaux, enfants) restent celles de tes QCM dans les applis :
+le planning ne les compte pas une deuxième fois.
+Si tes applis sont à d'autres adresses, corrige-les dans Cours & exams → Réglages.
+
+
+METTRE L'APPLI EN LIGNE (une seule fois, 10 minutes)
+----------------------------------------------------
+1. Sur github.com : « + » en haut à droite → « New repository ».
+   Nom : planning-kine   (sans espace ni accent). Coche « Public » (GitHub Pages gratuit l'exige ;
+   l'appli demande aux moteurs de recherche de ne pas l'indexer). « Create repository ».
+2. Sur la page du dépôt vide : lien « uploading an existing file ».
+   Glisse TOUS les fichiers de ce dossier « appli planning » (pas le dossier lui-même). « Commit changes ».
+3. « Settings » → « Pages » (menu de gauche). Source : « Deploy from a branch », Branch : main, dossier « / (root) ».
+   « Save ».
+4. Attends 2 à 5 minutes, puis ouvre :
+      https://jadejade19.github.io/planning-kine/
+5. Sur ton téléphone : ouvre cette adresse, puis « Ajouter à l'écran d'accueil ».
+   Après la première ouverture, le planning marche aussi sans internet.
+
+Mettre à jour plus tard : « Add file » → « Upload files », glisse les fichiers modifiés, « Commit changes ».
+
+Ton planning (plages ajoutées, cases cochées, repas changés, charges) est gardé sur le téléphone.
+Cours & exams → « Sauvegarder mon planning » pour en garder une copie.

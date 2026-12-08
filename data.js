@@ -2,8 +2,8 @@
 // Planning kiné : données fixes (cours, examens, repas, sport). Les prix sont des ESTIMATIONS de supermarché (marques distributeur, décembre 2026).
 window.PDATA = window.PDATA || {};
 Object.assign(window.PDATA, {
-  debut: "2026-12-05",
-  fin: "2027-01-31",
+  debut: "2026-12-09",
+  fin: "2027-05-20",
   // Cours : non déplaçables. Minutes depuis minuit.
   cours: [
     { d: "2026-12-03", s: 780, e: 960 },
