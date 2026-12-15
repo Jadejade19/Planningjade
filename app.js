@@ -1,5 +1,7 @@
 "use strict";
-// Planning kiné : agenda 7h-23h, méthode des J (ortho), MSP jusqu'au 20 mai, anat pour le 1er février puis le 20 mai, repas, sport.
+// Planning kiné : agenda 8h-23h, du 15 décembre au 30 juin. OTR (Desmet, Papalia) : méthode des J, chaque partie revue au moins 5 fois ;
+// anat en priorité jusqu'au 4 janvier ; MSP : tout vu une fois au 1er février ; semaines respi et neuro en janvier ; repas, sport.
+// Ce que tu fais dans les applis est noté tout seul (journal commun « kine_journal ») et tu peux le décocher.
 // Lit la progression des applis anat, ortho et MSP (même site jadejade19.github.io → même stockage du navigateur).
 (function () {
 const D = window.PDATA;
@@ -32,15 +34,17 @@ const EXAM_ORTHO = (D.exams.find(e => e.matiere === "ortho") || {}).d || "2027-0
 const HOLI = ["2026-12-24", "2026-12-25", "2026-12-31", "2027-01-01"];
 
 // ======================== État ========================
-const DEF = { v: 1, blocks: {}, moved: {}, hidden: {}, extra: [], examTime: {}, ortho: {}, msp: {}, meals: {}, sport: {}, shop: {}, light: {}, mspJ: {}, mission: {},
-  set: { anatOk: 908, anatTotal: 3149, anatKo: 163, orthoFin: "2026-12-24", orthoApres: false, anatUrl: "../ANATPARFAITJADE/", orthoUrl: "../OTRPARFAITJADE/", mspUrl: "../MSPARFAITJADE/" } };
+const DEF = { v: 1, blocks: {}, moved: {}, hidden: {}, extra: [], examTime: {}, ortho: {}, msp: {}, meals: {}, sport: {}, shop: {}, light: {}, mspJ: {}, mission: {}, done: [], jOff: {}, jOffDay: {},
+  set: { anatOk: 908, anatTotal: 3149, anatKo: 163, orthoFin: "2026-12-28", orthoApres: true, fin: "2027-06-30", mspFin: "2027-01-31", anatFin: "2027-01-27", respiWeek: "2027-01-11", neuroWeek: "2027-01-18", otrDays: "2027-01-02,2027-01-03", orthoMin: 5, anatUrl: "../ANATPARFAITJADE/", orthoUrl: "../OTRPARFAITJADE/", mspUrl: "../MSPARFAITJADE/" } };
 let ST = loadK(KEY, null) || {};
 for (const k in DEF) if (ST[k] === undefined) ST[k] = JSON.parse(JSON.stringify(DEF[k]));
 ST.set = { ...DEF.set, ...ST.set };
 if (["../appli-ortho/", "../ortho-4e/"].includes(ST.set.orthoUrl)) ST.set.orthoUrl = DEF.set.orthoUrl; if (["../revisions-msp/", "../quemsp/"].includes(ST.set.mspUrl)) ST.set.mspUrl = DEF.set.mspUrl; if (ST.set.anatUrl === "../dernierjade/") ST.set.anatUrl = DEF.set.anatUrl;
 for (const id in ST.msp) if (typeof ST.msp[id] === "string" && !(ST.mspJ[id] || []).length) ST.mspJ[id] = [ST.msp[id]];
 if (+ST.set.anatOk === 670 && +ST.set.anatTotal === 2987) Object.assign(ST.set, { anatOk: 908, anatKo: 163, anatTotal: 3149 }); // chiffres réels du 8 décembre
-const save = () => { saveK(KEY, ST); PLAN = null; };
+if (!ST.set.v2) { Object.assign(ST.set, { orthoApres: true, v2: 1 }); if (ST.set.orthoFin <= "2026-12-24") ST.set.orthoFin = "2026-12-28"; } // mise à jour du 15 décembre
+if (ST.set.fin) D.fin = ST.set.fin;
+const save = () => { saveK(KEY, ST); PLAN = null; JC = null; };
 let PLAN = null;
 
 // ======================== Lecture des autres applis ========================
@@ -65,7 +69,7 @@ function anatStats() {
   blocks.forEach(b => { b.todo = b.n - b.ok - b.ko; });
   return { live, ok, ko, ok2, rest2: total - ok2, total, todo: total - ok - ko, rest: total - ok, todayN, todayOk, blocks };
 }
-const ORTP = () => loadK("revanat-ortho-v1", {}) || {};
+const ORTP = () => { const a = loadK("revanat-ortho-v1", {}) || {}, b = loadK("kineortho-ortp-v1", null); if (!b) return a; const o = { ...a }; for (const k in b) if (!o[k] || (b[k] && (b[k].t || 0) >= (o[k].t || 0))) o[k] = b[k]; return o; }; // l'appli ortho range ses QCM dans « kineortho-ortp-v1 » depuis le 13/12
 function orthoChStat(ch, P = ORTP()) { const ids = ch.q ? ch.q.split(",") : []; let ok = 0, ko = 0; ids.forEach(id => { const r = P["q:" + id]; if (r) r.r ? ok++ : ko++; }); return { n: ids.length, ok, ko }; }
 function orthoAll() { const P = ORTP(); let ok = 0, ko = 0, n = 0; SN.ortho.ch.forEach(c => { const s = orthoChStat(c, P); ok += s.ok; ko += s.ko; n += s.n; }); (SN.ortho.extra ? SN.ortho.extra.split(",") : []).forEach(id => { n++; const r = P["q:" + id]; if (r) r.r ? ok++ : ko++; }); return { ok, ko, n }; }
 function mspStats() {
@@ -75,6 +79,105 @@ function mspStats() {
   return { by, ok, ko, n: SN.msp.p.reduce((s, p) => s + p.n, 0) };
 }
 const SHARED = () => loadK("kine_shared_progress", {}) || {};
+// ======================== Journal : ce que tu as fait (lu dans les applis) ========================
+// Les applis anat, ortho, MSP et Pathologies notent dans « kine_journal » chaque série de QCM, chaque page lue (avec le temps
+// passé) et chaque enfant revu. Pour ce qui a été fait avant cette mise à jour (ou dans une appli pas encore mise à jour),
+// le planning le retrouve grâce à l'heure de la dernière réponse à chaque QCM.
+const APPN = { anat: "Anat", ortho: "OTR", msp: "MSP", patho: "Pathologies", moi: "Ajouté par toi" };
+const APPE = { anat: "🧠", ortho: "🦴", msp: "🩺", patho: "👶", moi: "✍️" };
+const GAPJ = 10 * 60e3;
+const tsDay = t => dk(new Date(t));
+const tsMin = t => { const d = new Date(t); return d.getHours() * 60 + d.getMinutes(); };
+const atMin = (k, m) => +pd(k) + m * 60e3;
+const MSPNOMS = () => loadK("revanat-msp-noms-v1", {}) || {};
+function sessionsOf(ts, mk) { // ts : [[t, ok, groupe]] → séances (réponses à moins de 10 min d'écart)
+  ts.sort((a, b) => a[0] - b[0]); const out = []; let cur = null;
+  ts.forEach(([t, ok, g]) => { if (!cur || t - cur.t2 > GAPJ) { cur = { t, t2: t, n: 0, ok: 0, g: {} }; out.push(cur); } cur.t2 = t; cur.n++; if (ok) cur.ok++; if (g) cur.g[g] = (cur.g[g] || 0) + 1; });
+  return out.map(mk);
+}
+let JC = null;
+function JN() {
+  if (JC) return JC;
+  const lim = Date.now() - 75 * 864e5, raw = (loadK("kine_journal", []) || []).filter(e => e && e.t > lim && e.a && e.k);
+  const covered = (a, t) => raw.some(e => e.a === a && e.k === "qcm" && t >= e.t - 60e3 && t <= e.t2 + 60e3);
+  const inf = [], names = {}; raw.forEach(e => { if (e.g && e.l) names[e.a + "|" + e.g] = e.l; });
+  const mn = MSPNOMS();
+  // QCM retrouvés par l'heure de la dernière réponse
+  const A = loadK("revanat-progress-v1", {}) || {}, ta = [];
+  for (const id in A) { const p = A[id]; if (p && p.t > lim && !covered("anat", p.t)) ta.push([p.t, p.r]); }
+  inf.push(...sessionsOf(ta, s => ({ t: s.t, t2: s.t2, a: "anat", k: "qcm", g: "anat", l: "QCM d'anat", n: s.n, ok: s.ok, inf: 1 })));
+  const O = ORTP(), to = [];
+  for (const k in O) { const r = O[k]; if (r && r.t > lim && k.startsWith("q:") && !covered("ortho", r.t)) to.push([r.t, r.r, QCH[k.slice(2)] || ""]); }
+  inf.push(...sessionsOf(to, s => { const g = Object.keys(s.g).sort((x, y) => s.g[y] - s.g[x]); return { t: s.t, t2: s.t2, a: "ortho", k: "qcm", g: "auto", l: g.length ? g.slice(0, 3).map(id => OCH_BY[id] ? OCH_BY[id].t : id).join(" · ") : "QCM d'ortho", n: s.n, ok: s.ok, inf: 1 }; }));
+  const M = loadK("revanat-msp-v1", {}) || {}, tm = [];
+  for (const k in M) { const r = M[k]; if (!k.startsWith("msp:") || !r || !(r.t > lim) || covered("msp", r.t)) continue; tm.push([r.t, r.r, k.slice(4, k.indexOf(":", 4))]); }
+  inf.push(...sessionsOf(tm, s => { const g = Object.keys(s.g).sort((x, y) => s.g[y] - s.g[x]); return { t: s.t, t2: s.t2, a: "msp", k: "qcm", g: g.length === 1 ? g[0] : "auto", l: g.slice(0, 3).map(id => mn[id] || (MSP_BY[id] || {}).t || id).join(" · ") || "QCM MSP", n: s.n, ok: s.ok, inf: 1 }; }));
+  const PQ = loadK("appli-patho-qcm", {}) || {}, tp = [];
+  for (const k in PQ) { const r = PQ[k]; if (r && r.t > lim && !covered("patho", r.t)) tp.push([r.t, r.r]); }
+  inf.push(...sessionsOf(tp, s => ({ t: s.t, t2: s.t2, a: "patho", k: "qcm", g: "auto", l: "QCM des pathologies", n: s.n, ok: s.ok, inf: 1 })));
+  // Enfants revus (« Je l'ai revue aujourd'hui ») : l'appli Pathologies garde l'heure de chaque révision
+  const REVP = loadK("appli-patho-revisions", {}) || {};
+  for (const g in REVP) (REVP[g] || []).forEach(t => { if (!(t > lim)) return; if (raw.some(e => e.a === "patho" && e.k === "rev" && e.g === g && tsDay(e.t) === tsDay(t))) return;
+    const pid = g.startsWith("msp:") ? g.slice(4) : "", nom = names["patho|" + g] || mn[pid] || (MSP_BY[pid] || {}).t || g.replace(/^[a-z]+:/, "").replace(/[-_]/g, " ");
+    inf.push({ t, t2: t, a: "patho", k: "rev", g, l: nom, inf: 1 }); });
+  // Ce que tu as ajouté toi-même (« ✅ J'ai fait… »)
+  const man = (ST.done || []).map(x => ({ t: atMin(x.d, x.s), t2: atMin(x.d, x.e), a: "moi", k: x.ty, g: x.ref || x.ty, l: x.l || "", n: +x.n || 0, man: x.id, ty: x.ty, ref: x.ref }));
+  // On n'ignore que les annulations : un enfant « dé-revu » dans l'appli n'est plus dans ses révisions
+  const live = raw.filter(e => e.k !== "rev" || (REVP[e.g] || []).some(t => tsDay(t) === tsDay(e.t)));
+  const E = [...live, ...inf, ...man].map(e => { e.id = e.man ? "m|" + e.man : `${e.a}|${e.k}|${e.g}|${e.t}`; e.off = !!ST.jOff[e.id]; e.day = tsDay(e.t); return e; }).sort((a, b) => a.t - b.t);
+  // Passages automatiques : un cours d'OTR (ou une fiche MSP) compte comme revu ce jour-là si tu l'as lu assez longtemps,
+  // fait au moins la moitié de ses QCM, revu son enfant, ou si tu l'as ajouté toi-même.
+  const ao = {}, am = {}, add = (o, id, d) => { (o[id] ||= new Set()).add(d); }, read = {};
+  E.forEach(e => { if (e.off) return;
+    if (e.k === "page") { const key = e.a + "|" + e.g + "|" + e.day; read[key] = (read[key] || 0) + (e.d || 0); }
+    if (e.a === "patho" && e.k === "rev") { if (e.g.startsWith("msp:") && MSP_BY[e.g.slice(4)]) add(am, e.g.slice(4), e.day); if (e.g.startsWith("orthoch:") && OCH_BY[e.g.slice(8)]) add(ao, e.g.slice(8), e.day); }
+    if (e.man && e.ty === "ortho" && OCH_BY[e.ref]) add(ao, e.ref, e.day);
+    if (e.man && e.ty === "msp" && MSP_BY[e.ref]) add(am, e.ref, e.day); });
+  for (const key in read) { const [a, g, d] = key.split("|"), sec = read[key];
+    if (a === "ortho" && g.startsWith("ch/") && OCH_BY[g.slice(3)] && sec >= 480) add(ao, g.slice(3), d);
+    if (a === "ortho" && g.startsWith("final/") && FINAL[g.slice(6)]) { const L = FINAL[g.slice(6)]; if (sec >= 480 * L.length) L.forEach(id => add(ao, id, d)); }
+    if (a === "msp" && g.startsWith("p/") && MSP_BY[g.slice(2)] && sec >= 300) add(am, g.slice(2), d); }
+  { const per = {}; for (const k in O) { const r = O[k]; if (!r || !r.t || !k.startsWith("q:")) continue; const ch = QCH[k.slice(2)]; if (!ch) continue; const key = ch + "|" + tsDay(r.t); per[key] = (per[key] || 0) + 1; }
+    for (const key in per) { const [ch, d] = key.split("|"), n = (OCH_BY[ch].q || "").split(",").length; if (per[key] >= Math.max(4, Math.ceil(n / 2))) add(ao, ch, d); } }
+  { const per = {}; for (const k in M) { const r = M[k]; if (!k.startsWith("msp:") || !r || !r.t) continue; const pid = k.slice(4, k.indexOf(":", 4)); if (!MSP_BY[pid]) continue; const key = pid + "|" + tsDay(r.t); per[key] = (per[key] || 0) + 1; }
+    for (const key in per) { const [pid, d] = key.split("|"); if (per[key] >= Math.max(5, Math.ceil(MSP_BY[pid].n / 2))) add(am, pid, d); } }
+  const merge = (man, auto, pre) => { const s = new Set([...(man || []), ...(auto || [])]); return [...s].filter(d => !ST.jOffDay[pre + d]).sort(); };
+  const od = {}, md = {};
+  OCH.forEach(c => { od[c.id] = merge(ST.ortho[c.id], ao[c.id], `o|${c.id}|`); });
+  MSP_P.forEach(p => { md[p.id] = merge(ST.mspJ[p.id], am[p.id], `m|${p.id}|`); });
+  JC = { E, od, ao, am, md };
+  return JC;
+}
+const isAutoO = (id, d) => !!(JN().ao[id] && JN().ao[id].has(d)), isAutoM = (id, d) => !!(JN().am[id] && JN().am[id].has(d));
+// Coche / décoche un passage (o = OTR, m = MSP) pour le jour d
+function togglePass(kind, id, d) {
+  const man = kind === "o" ? ST.ortho : ST.mspJ, auto = kind === "o" ? isAutoO(id, d) : isAutoM(id, d), key = `${kind}|${id}|${d}`, L = (man[id] || []).slice();
+  const on = (kind === "o" ? JN().od[id] : JN().md[id]).includes(d);
+  if (on) { if (L.includes(d)) { man[id] = L.filter(x => x !== d); if (!man[id].length) delete man[id]; } if (auto) ST.jOffDay[key] = 1; }
+  else { delete ST.jOffDay[key]; if (!auto) { L.push(d); man[id] = L.sort(); } }
+}
+// Regroupe ce que tu as fait un jour donné en plages « ✅ » (une par appli et par moment de la journée)
+function doneBlocks(k) {
+  const E = JN().E.filter(e => e.day === k && (e.k !== "page" || (e.d || 0) >= 60)), out = [];
+  const byA = {}; E.forEach(e => (byA[e.a + (e.man ? "|" + e.man : "")] ||= []).push(e));
+  for (const key in byA) { let cur = null;
+    byA[key].forEach(e => { if (!cur || e.t > cur.t2 + 20 * 60e3) { cur = { a: e.a, t: e.t, t2: e.t2, L: [] }; out.push(cur); } cur.L.push(e); cur.t2 = Math.max(cur.t2, e.t2, e.t + (e.d || 0) * 1000); }); }
+  return out.sort((x, y) => x.t - y.t).map(b => { const s = Math.max(DAY0, Math.min(DAY1 - 15, tsMin(b.t))), e = Math.min(DAY1, Math.max(s + 15, tsMin(b.t2) + (b.t2 > b.t ? 1 : 10)));
+    const on = b.L.filter(x => !x.off); return { id: "j|" + b.L[0].id, k, s, e, kind: "fait", t: blockTitle(b.a, on.length ? on : b.L), emo: "✅", mov: false, items: b.L, off: !on.length }; });
+}
+function blockTitle(a, L) {
+  if (a === "moi") { const x = L[0]; return `${TYPN[x.ty] || "Fait"}${x.n ? " : " + x.n : ""}${x.l ? " · " + x.l : ""}`; }
+  const q = L.filter(e => e.k === "qcm"), r = L.filter(e => e.k === "rev"), p = L.filter(e => e.k === "page"), parts = [];
+  if (r.length) parts.push(`${plural(r.length, "enfant revu", "enfants revus")}`);
+  if (q.length) { const n = q.reduce((s, e) => s + (e.n || 0), 0), ok = q.reduce((s, e) => s + (e.ok || 0), 0); parts.push(`${n} QCM (${ok} bonnes)`); }
+  if (p.length) parts.push(`lu : ${[...new Set(p.map(e => e.l || e.g))].slice(0, 2).join(", ")}${p.length > 2 ? "…" : ""}`);
+  return `${APPN[a] || a} : ${parts.join(" · ")}`;
+}
+const TYPN = { ortho: "OTR", msp: "MSP", anat: "QCM d'anat", enfants: "Enfants revus", respi: "Respi", neuro: "Neuro", cas: "Cas cliniques", autre: "Révision" };
+function doneHtml(L) {
+  return L.map(e => { const lab = e.k === "qcm" ? `${e.n} QCM · ${e.ok || 0} bonnes${e.l ? " · " + esc(e.l) : ""}` : e.k === "rev" ? `👶 ${esc(e.l || e.g)}` : e.k === "page" ? `📖 ${esc(e.l || e.g)} (${dur(Math.max(1, Math.round((e.d || 0) / 60)))})` : `${esc(TYPN[e.ty] || "")}${e.n ? " : " + e.n : ""}${e.l ? " · " + esc(e.l) : ""}`;
+    return `<label class="jline ${e.off ? "off" : ""}"><input type="checkbox" data-act="joff" data-id="${esc(e.id)}" ${e.off ? "" : "checked"}><span>${hm(tsMin(e.t))} · ${lab}${e.inf ? ` <span class="small">(retrouvé)</span>` : ""}</span>${e.man ? `<button class="link" data-act="jdel" data-id="${esc(e.man)}">Supprimer</button>` : ""}</label>`; }).join("");
+}
 const sharedDay = (app, k) => { const a = SHARED()[app]; const v = a && a.parJour && a.parJour[k]; return v ? (typeof v === "object" ? v : { bonnes: +v, total: +v }) : { bonnes: 0, total: 0 }; };
 
 // ======================== Événements fixes ========================
@@ -87,7 +190,7 @@ function fixedOf(k) {
   const withT = L.filter(x => x.train).sort((a, b) => a.s - b.s), chains = [];
   withT.forEach(x => { const c = chains[chains.length - 1]; if (c && x.s - c.e < 120) c.e = Math.max(c.e, x.e); else chains.push({ s: x.s, e: x.e }); });
   chains.forEach((c, i) => {
-    L.push({ id: `t|${k}|${i}a`, k, s: Math.max(420, c.s - 60), e: c.s, kind: "train", t: "Train (aller) · QCM anat", emo: "🚆" });
+    L.push({ id: `t|${k}|${i}a`, k, s: Math.max(DAY0, c.s - 60), e: c.s, kind: "train", t: "Train (aller) · QCM anat", emo: "🚆" });
     L.push({ id: `t|${k}|${i}b`, k, s: c.e, e: Math.min(1380, c.e + 60), kind: "train", t: "Train (retour) · QCM anat", emo: "🚆" });
   });
   return L;
@@ -107,23 +210,36 @@ const CELL_ORDER = ["otr", "neuro", "respi", "sport", "geria"];
 const MSP_P = [...SN.msp.p].sort((a, b) => CELL_ORDER.indexOf(a.c) - CELL_ORDER.indexOf(b.c));
 const MSP_BY = Object.fromEntries(MSP_P.map(p => [p.id, p]));
 const CELL = Object.fromEntries(SN.msp.cells.map(c => [c.id, c]));
-const MSP_FIN = "2027-01-27", ANAT_FIN = "2027-01-27", FEB1 = "2027-02-01", GOAL2 = "2027-05-20", FIN2 = "2027-05-15";
+const QCH = {}; SN.ortho.ch.forEach(c => (c.q ? c.q.split(",") : []).forEach(q => { QCH[q] = c.id; })); // QCM → partie du cours
+const FINAL = { cerv: OCH.filter(c => /^cerv-ch-(intro|etio|clinique|commune|trauma|imagerie)$/.test(c.id)).map(c => c.id), radc: OCH.filter(c => /^cerv-ch-(radic|hd|racines|arthrose|ttt|autres)$/.test(c.id)).map(c => c.id),
+  lomb: OCH.filter(c => c.z === "lomb" && +c.id.slice(6) <= 14).map(c => c.id), radl: OCH.filter(c => c.z === "lomb" && +c.id.slice(6) >= 15).map(c => c.id) }; // cours final Desmet → parties
+const MSP_FIN = ST.set.mspFin, ANAT_FIN = ST.set.anatFin, FEB1 = addD(ANAT_FIN, 5), GOAL2 = D.fin, FIN2 = addD(D.fin, -5);
+const OTR_DAYS = String(ST.set.otrDays || "").split(",").filter(Boolean); // journées complètes OTR 4e année
+const WEEKS = [["respi", ST.set.respiWeek, "🫁", "Respi"], ["neuro", ST.set.neuroWeek, "🧠", "Neuro"]].filter(w => w[1]).map(([c, a, ico, nom]) => ({ c, a, b: addD(a, 6), ico, nom }));
+const weekOf = k => WEEKS.find(w => k >= w.a && k <= w.b);
+const dFr = k => { const d = pd(k); return `${d.getDate() === 1 ? "1er" : d.getDate()} ${MOIS[d.getMonth()]}`; };
 const ORTHO_REV_FIN = addD(EXAM_ORTHO, -1); // les rappels ortho doivent être finis la veille de l'examen
 const orthoActive = k => k <= EXAM_ORTHO || ST.set.orthoApres;
 
-function wMain(k) { // poids d'une journée pour la MSP et l'anat
-  let w = (k === D.debut ? 0.4 : 1) * (k < EXAM_ORTHO ? 0.4 : k === EXAM_ORTHO ? 0 : 1.4);
-  if (HOLI.includes(k)) w *= 0.5; if (coursOn(k)) w *= 0.75; if (ST.light[k]) w *= 0.35; return w;
+const adj = (k, w) => { if (HOLI.includes(k)) w *= 0.5; if (coursOn(k)) w *= 0.75; if (ST.light[k]) w *= 0.35; return w; };
+function wMain(k) { // poids d'une journée pour la MSP (hors semaines respi / neuro) : peu avant l'examen d'ortho
+  if (k === EXAM_ORTHO || OTR_DAYS.includes(k) || weekOf(k) || examOn(k)) return 0;
+  return adj(k, (k === D.debut ? 0.6 : 1) * (k < EXAM_ORTHO ? 0.35 : 1.4));
+}
+function wWeek(k) { return examOn(k) ? 0 : adj(k, 1); } // semaines respi / neuro
+function wAnat(k) { // anat : priorité avec l'OTR jusqu'au 4 janvier
+  if (k === EXAM_ORTHO || OTR_DAYS.includes(k) || examOn(k)) return 0;
+  return adj(k, (k === D.debut ? 0.6 : 1) * (weekOf(k) ? 0.6 : 1));
 }
 function wOrtho(k) { let w = k === D.debut ? 0.4 : 1; if (HOLI.includes(k)) w *= 0.6; if (coursOn(k)) w *= 0.8; if (ST.light[k]) w *= 0.4; return w; }
 
-const jStage = id => (ST.ortho[id] || []).length;
+const oD = id => JN().od[id] || [];
+const jStage = id => oD(id).length;
 // Méthode des J adaptative : si le temps manque pour atteindre le nombre minimal de passages avant la date limite, les écarts se resserrent.
 function nextDue(L, minPass, lim) { if (!L || !L.length) return null; const n = L.length, last = L[n - 1]; let gap = INT[Math.min(n - 1, INT.length - 1)];
   if (n < minPass) gap = Math.min(gap, Math.max(1, Math.floor(diffD(last, lim) / (minPass - n)))); return { n, due: addD(last, gap), gap }; }
-function jNext(id) { return nextDue(ST.ortho[id], 4, ORTHO_REV_FIN); } // ortho : 1er passage + au moins 3 rappels avant l'examen (7 si le temps le permet)
-const mJ = id => ST.mspJ[id] || [];
-function mNext(id) { return nextDue(mJ(id), 9, FIN2); } // MSP : 1er passage + 8 rappels avant le 15 mai
+function jNext(id) { const L = oD(id); return L.length < 4 && TODAY() <= ORTHO_REV_FIN ? nextDue(L, 4, ORTHO_REV_FIN) : nextDue(L, +ST.set.orthoMin || 5, FIN2); } // OTR : 1er passage + 3 rappels avant l'examen, puis au moins 5 passages au total avant le 30 juin
+const mJ = id => JN().md[id] || [];
 function mspIsDone(p, ms) { if (mJ(p.id).length) return true; const s = ms.by[p.id]; return p.n > 0 && s && s.ok >= 0.9 * p.n; }
 function mspVol(p, ms) { const s = ms.by[p.id] || { ok: 0 }; return Math.max(0, p.n - s.ok) + 15; }
 
@@ -132,10 +248,10 @@ function computePlan() {
   const get = k => plan[k] || (plan[k] = { oNew: [], msp: [], anat: 0, anat2: 0 });
   // --- Ortho : nouveaux cours (1er passage) répartis jusqu'à la date limite
   if (orthoActive(T)) {
-    const doneToday = OCH.filter(c => (ST.ortho[c.id] || [])[0] === T).map(c => c.id);
+    const doneToday = OCH.filter(c => oD(c.id)[0] === T).map(c => c.id);
     const pool = OCH.filter(c => !jStage(c.id)).map(c => c.id);
     let fin = ST.set.orthoFin; if (fin < T) fin = T;
-    if (fin > addD(EXAM_ORTHO, -5)) fin = addD(EXAM_ORTHO, -5); // tout vu au moins une fois 5 jours avant
+    if (fin > addD(EXAM_ORTHO, -5)) fin = addD(EXAM_ORTHO, -5) < T ? T : addD(EXAM_ORTHO, -5); // tout vu au moins une fois 5 jours avant l'examen
     get(T).oNew.push(...doneToday);
     let first = true;
     for (let k = T; k <= fin && pool.length; k = addD(k, 1)) {
@@ -145,29 +261,40 @@ function computePlan() {
     }
     if (pool.length) get(T).oNew.push(...pool);
   }
-  // --- MSP : fiches réparties selon leur volume de QCM restants
+  // --- MSP : chaque fiche vue une fois d'ici le 1er février (sans méthode des J). Les fiches de respi et de neuro vont dans
+  //     leur semaine de janvier ; les autres sont réparties selon leur volume de QCM restants. Ce qui n'est pas fait est re-réparti.
   {
-    MSP_P.forEach(p => { if (!mJ(p.id).length && mspIsDone(p, ms)) { ST.mspJ[p.id] = [addD(T, -1)]; saveK(KEY, ST); } }); // fiche réussie à 90 % dans l'appli = 1er passage fait
+    MSP_P.forEach(p => { if (!mJ(p.id).length && mspIsDone(p, ms)) { ST.mspJ[p.id] = [addD(T, -1)]; saveK(KEY, ST); JC = null; } }); // fiche réussie à 90 % dans l'appli = vue
+    const vol = id => mspVol(MSP_BY[id], ms);
     const doneToday = MSP_P.filter(p => mJ(p.id)[0] === T).map(p => p.id);
     const pool = MSP_P.filter(p => !mspIsDone(p, ms)).map(p => p.id);
-    const fin = T > MSP_FIN ? T : MSP_FIN;
     get(T).msp.push(...doneToday);
-    let first = true;
-    for (let k = T; k <= fin && pool.length; k = addD(k, 1)) {
-      const sumW = days(k, fin).reduce((s, j) => s + wMain(j), 0);
-      const vol = pool.reduce((s, id) => s + mspVol(MSP_BY[id], ms), 0) + (first ? doneToday.reduce((s, id) => s + mspVol(MSP_BY[id], ms), 0) : 0);
-      let target = vol * wMain(k) / sumW; if (first) target -= doneToday.reduce((s, id) => s + mspVol(MSP_BY[id], ms), 0);
-      let acc = 0; const L = get(k).msp;
-      while (pool.length && (acc === 0 ? target > 20 || k === fin : acc + mspVol(MSP_BY[pool[0]], ms) * 0.5 <= target)) { acc += mspVol(MSP_BY[pool[0]], ms); L.push(pool.shift()); if (k === fin && pool.length) continue; }
-      first = false;
-    }
-    if (pool.length) get(T).msp.push(...pool);
+    const spread = (ids, a, b, wf, first) => { // répartit les fiches ids sur les jours a → b selon le poids wf
+      const L = days(a < T ? T : a, b < T ? T : b).filter(k => wf(k) > 0); if (!L.length) return ids;
+      const fv = first ? first.reduce((x, id) => x + vol(id), 0) : 0;
+      L.forEach((k, i) => { const sumW = L.slice(i).reduce((x, j) => x + wf(j), 0), tot = ids.reduce((x, id) => x + vol(id), 0) + (k === T ? fv : 0);
+        const target = tot * wf(k) / sumW - (k === T ? fv : 0), last = i === L.length - 1; let acc = 0;
+        while (ids.length && (last || (acc === 0 ? target > vol(ids[0]) * 0.5 : acc + vol(ids[0]) * 0.5 <= target))) { acc += vol(ids[0]); get(k).msp.push(ids.shift()); } });
+      return ids; };
+    let rest = [];
+    WEEKS.forEach(w => { const ids = pool.filter(id => MSP_BY[id].c === w.c); if (w.b >= T) rest.push(...spread(ids, w.a, w.b, wWeek, doneToday.filter(id => MSP_BY[id].c === w.c))); else rest.push(...ids); });
+    rest.push(...pool.filter(id => !WEEKS.some(w => w.c === MSP_BY[id].c)));
+    rest = MSP_P.filter(p => rest.includes(p.id)).map(p => p.id); // ordre : OTR, neuro, respi, sport, gériatrie
+    const left = spread(rest, T, MSP_FIN < T ? T : MSP_FIN, wMain, doneToday.filter(id => !WEEKS.some(w => w.c === MSP_BY[id].c && T >= w.a && T <= w.b)));
+    if (left.length) get(T).msp.push(...left);
+  }
+  // --- MSP 2e tour (après le 1er février) : chaque fiche revue une 2e fois avant la fin, réparti régulièrement
+  {
+    const st = T > MSP_FIN ? T : addD(MSP_FIN, 1), fin = T > FIN2 ? T : FIN2, ids = MSP_P.filter(p => mJ(p.id).length < 2).map(p => p.id);
+    const doneT = MSP_P.filter(p => mJ(p.id).length >= 2 && mJ(p.id)[mJ(p.id).length - 1] === T).map(p => p.id); if (T > MSP_FIN) get(T).m2 = doneT.slice();
+    const L = days(st, fin).filter(k => wAnat(k) > 0);
+    L.forEach((k, i) => { const sumW = L.slice(i).reduce((x, j) => x + wAnat(j), 0), n = i === L.length - 1 ? ids.length : Math.round(ids.length * wAnat(k) / sumW); (get(k).m2 ||= []).push(...ids.splice(0, n)); });
   }
   // --- Anat : nombre de QCM par jour
   {
     let rest = an.rest + an.todayOk; const fin = T > ANAT_FIN ? T : ANAT_FIN;
     for (let k = T; k <= fin && rest > 0; k = addD(k, 1)) {
-      const sumW = days(k, fin).reduce((s, j) => s + wMain(j), 0); const n = Math.ceil(rest * wMain(k) / sumW);
+      const sumW = days(k, fin).reduce((s, j) => s + wAnat(j), 0) || 1; const n = Math.ceil(rest * wAnat(k) / sumW);
       get(k).anat = n; rest -= n;
     }
   }
@@ -176,7 +303,7 @@ function computePlan() {
     const st = T > FEB1 ? T : addD(FEB1, 1), fin = T > FIN2 ? T : FIN2;
     let rest = T > FEB1 ? an.rest2 + an.todayOk : an.total;
     for (let k = st; k <= fin && rest > 0; k = addD(k, 1)) {
-      const sumW = days(k, fin).reduce((s, j) => s + wMain(j), 0); const n = Math.ceil(rest * wMain(k) / sumW);
+      const sumW = days(k, fin).reduce((s, j) => s + wAnat(j), 0) || 1; const n = Math.ceil(rest * wAnat(k) / sumW);
       get(k).anat = n; get(k).anat2 = 1; rest -= n;
     }
   }
@@ -186,26 +313,26 @@ const P = () => PLAN || (PLAN = computePlan());
 
 // Tâches de révision d'une journée
 function tasksOf(k) {
-  const { T, plan, ms, an } = P(), p = plan[k] || { oNew: [], msp: [], anat: 0, anat2: 0 }, L = [];
+  const { T, plan, ms, an } = P(), p = plan[k] || { oNew: [], msp: [], anat: 0, anat2: 0 }, L = [], wk = weekOf(k), otrDay = OTR_DAYS.includes(k);
   if (k < T || examOn(k)) return L; // jour d'examen : pas d'autres révisions prévues
+  if (otrDay) L.push({ key: "otrday", kind: "ortho", emo: "🦴", t: `Journée complète OTR 4e année : ${k === OTR_DAYS[0] ? "Desmet (cours final, cas, questions d'examen)" : "Papalia (TM, hanche, sacro-iliaque, bilans pas à pas)"}`, min: 300 });
   const ortho = orthoActive(k);
   // Ortho nouveaux
   if (ortho && p.oNew.length) L.push({ key: "onew", kind: "ortho", emo: "🦴", t: `Ortho : ${plural(p.oNew.length, "nouveau cours", "nouveaux cours")} (1er passage)`, min: 35 * p.oNew.length, items: p.oNew });
   // Ortho rappels (méthode des J) : uniquement ceux déjà « débloqués »
   if (ortho) {
-    const rev = OCH.filter(c => { const c2 = ST.ortho[c.id] || [], n = jNext(c.id); if (!n) return false;
+    const rev = OCH.filter(c => { const c2 = oD(c.id), n = jNext(c.id); if (!n) return false;
       if (k === T) return n.due <= T || (c2.length >= 2 && c2[c2.length - 1] === T); return n.due === k; }).map(c => c.id);
     if (rev.length) L.push({ key: "orev", kind: "rev", emo: "🔁", t: `Ortho : ${plural(rev.length, "rappel")} (méthode des J)`, min: 12 * rev.length, items: rev });
-    if (k === addD(EXAM_ORTHO, -1) || k === addD(EXAM_ORTHO, -2)) L.push({ key: "oblanc", kind: "ortho", emo: "📝", t: "Ortho : examen blanc (40 QCM) + questions d'examen", min: 75 });
+    if (otrDay || k === addD(EXAM_ORTHO, -1)) L.push({ key: "oblanc", kind: "ortho", emo: "📝", t: "Ortho : examen blanc (40 QCM) + questions d'examen", min: 75 });
     else if (k < EXAM_ORTHO) L.push({ key: "oko", kind: "ortho", emo: "🦴", t: "Ortho : QCM « Révision du jour » (tes erreurs d'abord)", min: 15 });
   }
   // MSP
   if (p.msp.length) { const min = p.msp.reduce((s, id) => s + Math.round(mspVol(MSP_BY[id], ms) * 0.55), 0); L.push({ key: "msp", kind: "msp", emo: "🩺", t: `MSP : ${plural(p.msp.length, "fiche")}`, min: Math.max(20, min), items: p.msp }); }
-  const mrev = k > GOAL2 ? [] : MSP_P.filter(q => { const L2 = mJ(q.id), n = mNext(q.id); if (!n) return false;
-    if (k === T) return n.due <= T || (L2.length >= 2 && L2[L2.length - 1] === T); return n.due === k; }).map(q => q.id);
-  if (mrev.length) L.push({ key: "mrev", kind: "mrev", emo: "🔁", t: `MSP : ${plural(mrev.length, "rappel")} (méthode des J)`, min: 10 * mrev.length, items: mrev });
+  if (p.m2 && p.m2.length) L.push({ key: "mrev", kind: "mrev", emo: "🔁", t: `MSP 2e tour : ${plural(p.m2.length, "fiche")}`, min: 12 * p.m2.length, items: p.m2 });
+  if (wk) { L.push({ key: "wk1", kind: "msp", emo: wk.ico, t: `Semaine ${wk.nom} : théorie (cours, tout connaître)`, min: 90 }); L.push({ key: "wk2", kind: "msp", emo: wk.ico, t: `Semaine ${wk.nom} : cas cliniques (pratique)`, min: 60 }); }
   if (k > FIN2) L.push({ key: "mspblanc", kind: "msp", emo: "📝", t: "MSP : examen blanc + QCM mélangés (échecs)", min: 75 });
-  else if (ms.ko > 0 || k > addD(T, 3)) L.push({ key: "mspko", kind: "msp", emo: "🩺", t: "MSP : QCM mélangés, échecs", min: 15 });
+  else if (!otrDay && k > EXAM_ORTHO && ms.ko > 0) L.push({ key: "mspko", kind: "msp", emo: "🩺", t: "MSP : QCM mélangés, échecs", min: 15 });
   // Anat
   if (p.anat > 0) L.push({ key: "anat", kind: "anat", emo: "🧠", t: `Anat : ${p.anat} QCM${p.anat2 ? " (2e réussite)" : ""}`, min: Math.ceil(p.anat * 0.6), n: p.anat });
   if (k > ANAT_FIN && k <= FEB1 || k > FIN2) L.push({ key: "anatko", kind: "anat", emo: "🧠", t: "Anat : tour complet des échecs", min: 45 });
@@ -215,17 +342,20 @@ function tasksOf(k) {
 // ======================== Mission du jour ========================
 function countsOf(k) { const tasks = tasksOf(k), n = key => ((tasks.find(t => t.key === key) || {}).items || []).length;
   return { o: n("onew") + n("orev"), m: n("msp") + n("mrev"), a: (tasks.find(t => t.key === "anat") || { n: 0 }).n }; }
+// QCM d'anat faits un jour donné (sans ce que tu as décoché) ; null si je ne vois rien
+function anatDone(k) { const E = JN().E.filter(e => e.day === k && !e.off && (e.a === "anat" && e.k === "qcm" || e.man && e.ty === "anat")); return E.length ? E.reduce((s, e) => s + (e.n || 0), 0) : P().an.live ? 0 : null; }
+const kidsDone = k => JN().E.filter(e => e.day === k && !e.off && (e.a === "patho" && e.k === "rev" || e.man && e.ty === "enfants")).reduce((s, e) => s + (e.man ? (+e.n || 1) : 1), 0);
 function missionNow() { // la mission est fixée à la 1re ouverture du jour ; ce qui n'est pas fait est réparti sur les jours suivants
   const T = TODAY(), an = P().an; let M = ST.mission[T];
   if (!M) M = ST.mission[T] = countsOf(T);
-  M.do = OCH.filter(c => (ST.ortho[c.id] || []).includes(T)).length; M.dm = MSP_P.filter(p => mJ(p.id).includes(T)).length; M.da = an.live ? an.todayN : null;
+  M.do = OCH.filter(c => oD(c.id).includes(T)).length; M.dm = MSP_P.filter(p => mJ(p.id).includes(T)).length; M.da = anatDone(T); M.dk = kidsDone(T);
   saveK(KEY, ST); return M;
 }
 function missionCard(k) {
   const T = TODAY(), isT = k === T, M = isT ? missionNow() : countsOf(k);
   const line = (lab, n, d) => `<div class="task"><div><b>${lab} : ${n}</b>${isT ? `<div class="small">${d == null ? "Fait : je ne vois pas ton appli d'anat (pas sur le même site)" : `Fait : ${d}${d > n ? ` · <b>+${d - n} en plus 🎉</b>` : d >= n ? " · ✔ mission remplie" : ` · reste ${n - d} (sinon réparti sur les jours suivants)`}`}</div>${d != null && n ? bar(Math.min(d, n), 0, n) : ""}` : ""}</div></div>`;
-  let h = `<section class="card"><h3>🎯 Mission ${isT ? "du jour" : "prévue"}</h3>${line("🦴 Cours d'ortho (nouveaux + rappels)", M.o, M.do)}${line("🩺 Fiches MSP (nouvelles + rappels)", M.m, M.dm)}${line("🧠 Questions d'anatomie", M.a, M.da)}
-    <p class="small">Le nombre change selon ton avance : si tu en fais moins, le reste est réparti tout seul sur les jours suivants pour tenir les dates (ortho vu + revu 3 fois avant le 4 janvier, anat tout réussi au 1er février puis une 2e fois avant le 20 mai, MSP vue au 1er février puis revue 8 fois avant le 20 mai). Si tu en fais plus, les jours suivants s'allègent.</p>`;
+  let h = `<section class="card"><h3>🎯 Mission ${isT ? "du jour" : "prévue"}</h3>${line("🦴 Parties d'OTR (nouvelles + rappels)", M.o, M.do)}${line("🩺 Fiches MSP", M.m, M.dm)}${line("🧠 Questions d'anatomie", M.a, M.da)}${isT && M.dk ? `<p class="small">👶 ${plural(M.dk, "enfant revu", "enfants revus")} aujourd'hui dans l'appli Pathologies.</p>` : ""}
+    <p class="small">Tout se coche tout seul d'après ce que tu fais dans tes applis (tu peux décocher dans « ✅ Ce que tu as fait »). Si tu en fais moins, le reste est réparti sur les jours suivants pour tenir les dates : OTR vu + revu 3 fois avant le 4 janvier puis chaque partie ${ST.set.orthoMin || 5} fois avant le ${dFr(D.fin)}, anat tout réussi au ${dFr(ANAT_FIN)} puis une 2e fois avant le ${dFr(FIN2)}, MSP tout vu une fois au ${dFr(addD(MSP_FIN, 1))}. Si tu en fais plus, les jours suivants s'allègent.</p>`;
   const hist = Object.keys(ST.mission).filter(d => d < T).sort().slice(-7).reverse();
   if (isT && hist.length) { const f = (d, n) => d == null ? `?/${n}` : `${d}/${n}${d > n ? ` (+${d - n})` : ""}`;
     h += `<details><summary class="small">📒 Les jours précédents</summary>${hist.map(d => { const x = ST.mission[d]; return `<div class="jrow"><span>${dShort(d)}</span><span class="small">ortho ${f(x.do || 0, x.o)} · MSP ${f(x.dm || 0, x.m)} · anat ${f(x.da, x.a)}</span></div>`; }).join("")}</details>`; }
@@ -269,11 +399,11 @@ function sportPhase(k) {
 }
 
 // ======================== Mise en page d'une journée ========================
-const DAY0 = 420, DAY1 = 1380; // 7h - 23h
+const DAY0 = 480, DAY1 = 1380; // 8h - 23h
 const KINDS = {
   cours: { c: "#4f6bed", l: "Cours" }, train: { c: "#7c8798", l: "Train" }, exam: { c: "#e5484d", l: "Examen" },
   ortho: { c: "#e8930c", l: "Ortho" }, rev: { c: "#d9480f", l: "Rappels J" }, msp: { c: "#0f9d8a", l: "MSP" }, mrev: { c: "#0b7285", l: "Rappels MSP" }, anat: { c: "#7c4ddb", l: "Anat" },
-  repas: { c: "#5f9e1f", l: "Repas" }, sport: { c: "#d6336c", l: "Sport" }, pause: { c: "#9a9a9a", l: "Pause" }, user: { c: "#3b82f6", l: "Perso" }
+  repas: { c: "#5f9e1f", l: "Repas" }, sport: { c: "#d6336c", l: "Sport" }, pause: { c: "#9a9a9a", l: "Pause" }, user: { c: "#3b82f6", l: "Perso" }, fait: { c: "#2f9e44", l: "✅ Fait" }
 };
 const STUDY_WIN = [[510, 750], [810, 1170], [1215, 1350]];
 function place(len, pref, occ, wins, gap = 0) {
@@ -285,6 +415,7 @@ function place(len, pref, occ, wins, gap = 0) {
 function layout(k) {
   const T = TODAY(), ev = [], occ = [];
   fixedOf(k).forEach(f => { ev.push({ ...f, mov: false }); occ.push(f); });
+  if (k <= realToday()) doneBlocks(k).forEach(b => { ev.push(b); if (!b.off) occ.push(b); }); // ce que tu as fait (lu dans tes applis)
   Object.values(ST.blocks).filter(b => b.d === k).forEach(b => { const e = { id: "u|" + b.id, k, s: b.s, e: b.e, kind: "user", t: b.t, emo: b.emo || "", color: b.color, note: b.note, mov: true, uid: b.id }; ev.push(e); occ.push(e); });
   // plages automatiques déplacées ici depuis un autre jour
   Object.entries(ST.moved).forEach(([fid, mv]) => { if (mv.d === k && !fid.startsWith(k + "|") && mv.snap && !ST.hidden[fid]) { const e = { ...mv.snap, id: fid, k, s: mv.s, e: Math.min(DAY1, mv.s + mv.len), mov: true }; ev.push(e); occ.push(e); } });
@@ -299,7 +430,7 @@ function layout(k) {
   };
   const unplaced = [];
   const bf = mealOf(k, "matin"), din = mealOf(k, "soir");
-  auto("bf", "repas", "Petit-déjeuner", "🍳", 30, 450, [[420, 630]], { meal: "matin" });
+  auto("bf", "repas", "Petit-déjeuner", "🍳", 30, 480, [[480, 630]], { meal: "matin" });
   auto("din", "repas", "Dîner", "🍲", 45, 1170, [[1080, 1320]], { meal: "soir" });
   const sp = sportOf(k);
   if (sp) auto("sport", "sport", `Salle : ${D.seances[sp].nom.replace(/^Séance /, "séance ")}`, "🏋️", 75, 1050, [[480, 1290]], { sp });
@@ -315,6 +446,7 @@ function layout(k) {
     if (tk.items && tk.items.length) { // un créneau par cours d'ortho ou par fiche MSP
       const per = Math.max(10, Math.round(m / tk.items.length / 5) * 5), ms = P().ms;
       tk.items.forEach(id => { const isM = tk.key === "msp" || tk.key === "mrev", nm = isM ? MSP_BY[id].t : OCH_BY[id].t;
+        if (k === TODAY() && (tk.key === "onew" ? oD(id)[0] === k : tk.key === "orev" ? oD(id).slice(-1)[0] === k : tk.key === "msp" ? mJ(id)[0] === k || mspIsDone(MSP_BY[id], ms) && mJ(id).includes(k) : mJ(id).slice(-1)[0] === k)) return; // déjà fait aujourd'hui : plus de créneau
         const len = tk.key === "msp" ? Math.max(15, Math.round(mspVol(MSP_BY[id], ms) * 0.55 / 5) * 5) : per;
         const lab = { onew: "Ortho", orev: "Rappel ortho", msp: "MSP", mrev: "Rappel MSP" }[tk.key] || "";
         const r = auto(`rev-${tk.key}-${id}`, tk.kind, `${lab} : ${nm}`, tk.emo, len, Math.max(minPref, 510), wins, { task: tk.key, item: id, gap: 5 });
@@ -348,7 +480,7 @@ const HPX = 52;
 const app = $("#app");
 
 function render() {
-  PLAN = null;
+  PLAN = null; JC = null;
   document.querySelectorAll(".bottom-nav a").forEach(a => a.classList.toggle("on", a.dataset.n === TAB));
   const fn = { planning: vPlanning, revisions: vRevisions, repas: vRepas, sport: vSport, cours: vCours }[TAB] || vPlanning;
   app.innerHTML = fn();
@@ -364,30 +496,30 @@ function vPlanning() {
   const lays = L.map(k => (k < D.debut || k > D.fin) ? null : layout(k));
   const hasAll = lays.some(l => l && l.allDay.length);
   const nowMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
-  return `<section class="count">${toExam >= 0 ? `<span>🎓 Exam d'ortho : <b>${toExam === 0 ? "aujourd'hui" : "J-" + toExam}</b></span>` : ""}${T <= FEB1 ? `<span>🧠 Anat 1er février : <b>J-${diffD(T, FEB1)}</b></span>` : ""}<span>🩺 MSP 20 mai : <b>J-${toEnd}</b></span>${(M => `<span>🎯 Mission du jour : <b>${M.o} ortho · ${M.m} MSP · ${M.a} anat</b></span>`)(missionNow())}</section>
+  return `<section class="count">${toExam >= 0 ? `<span>🎓 Exam d'ortho : <b>${toExam === 0 ? "aujourd'hui" : "J-" + toExam}</b></span>` : ""}${T <= FEB1 ? `<span>🧠🩺 Anat + MSP ${dFr(FEB1)} : <b>J-${diffD(T, FEB1)}</b></span>` : ""}<span>📅 ${dFr(D.fin)} : <b>J-${toEnd}</b></span>${(M => `<span>🎯 Mission du jour : <b>${M.o} ortho · ${M.m} MSP · ${M.a} anat</b></span>`)(missionNow())}</section>
   <div class="cal-head">
     <button class="ico" data-act="nav" data-d="-1" aria-label="Précédent">‹</button>
     <b class="cal-title">${esc(title)}</b>
     <button class="ico" data-act="nav" data-d="1" aria-label="Suivant">›</button>
     <button class="sm" data-act="today">Aujourd'hui</button>
     <span class="seg">${[[1, "Jour"], [3, "3 j"], [7, "Semaine"]].map(([v, l]) => `<button class="${n === v ? "on" : ""}" data-act="mode" data-v="${v}">${l}</button>`).join("")}</span>
-    <button class="primary sm" data-act="add" data-k="${L[0] < T && L.includes(T) ? T : L[0]}">＋ Plage</button>
+    <button class="sm" data-act="jadd" data-k="${L.includes(realToday()) ? realToday() : L[0]}">✅ J'ai fait…</button><button class="primary sm" data-act="add" data-k="${L[0] < T && L.includes(T) ? T : L[0]}">＋ Perso</button>
   </div>
   <div class="cal" style="--cols:${n}">
     <div class="heads"><div></div>${L.map((k, i) => `<div class="dhead ${k === realToday() ? "now" : ""}" data-act="day" data-k="${k}"><b>${dShort(k)}</b>${lays[i] && ST.light[k] ? " 🌙" : ""}</div>`).join("")}</div>
     ${hasAll ? `<div class="heads allday"><div></div>${lays.map(l => `<div>${l ? l.allDay.map(x => { EVMAP[x.id] = { ...x, s: null }; return `<button class="ad ${x.kind}" data-act="ev" data-id="${esc(x.id)}">${x.emo} ${esc(x.t)}</button>`; }).join("") : ""}</div>`).join("")}</div>` : ""}
     <div class="grid-scroll"><div class="grid" style="height:${(DAY1 - DAY0) / 60 * HPX}px">
-      <div class="hours">${Array.from({ length: 16 }, (_, i) => `<span style="top:${i * HPX}px">${7 + i}h</span>`).join("")}</div>
+      <div class="hours">${Array.from({ length: (DAY1 - DAY0) / 60 }, (_, i) => `<span style="top:${i * HPX}px">${DAY0 / 60 + i}h</span>`).join("")}</div>
       ${L.map((k, i) => { const l = lays[i]; if (!l) return `<div class="col off"></div>`;
-        return `<div class="col ${l.past ? "past" : ""}" data-k="${k}">${Array.from({ length: 16 }, (_, h) => `<i class="hl" style="top:${h * HPX}px"></i>`).join("")}
+        return `<div class="col ${l.past ? "past" : ""}" data-k="${k}">${Array.from({ length: (DAY1 - DAY0) / 60 }, (_, h) => `<i class="hl" style="top:${h * HPX}px"></i>`).join("")}
         ${k === realToday() && nowMin >= DAY0 && nowMin <= DAY1 ? `<i class="nowline" style="top:${(nowMin - DAY0) / 60 * HPX}px"></i>` : ""}
         ${lanes(l.ev).map(e => { EVMAP[e.id] = e; const c = e.color || KINDS[e.kind].c, top = (e.s - DAY0) / 60 * HPX, h = Math.max(16, (e.e - e.s) / 60 * HPX - 2);
-          return `<div class="ev ${e.kind} ${e.mov ? "mov" : "fix"} ${h < 30 ? "tiny" : ""}" data-id="${esc(e.id)}" data-mov="${e.mov ? 1 : 0}" style="top:${top}px;height:${h}px;left:calc(${e.lane / e.lanes * 100}% + 1px);width:calc(${100 / e.lanes}% - 3px);--c:${c}">
-            ${e.mov ? `<i class="rz top" data-rz="top"></i>` : ""}<b>${e.emo ? e.emo + " " : ""}${esc(e.t)}</b><span>${hm(e.s)}–${hm(e.e)}${e.mov ? "" : " 🔒"}</span>${e.mov ? `<i class="rz bot" data-rz="bot"></i>` : ""}</div>`; }).join("")}
+          return `<div class="ev ${e.kind} ${e.mov ? "mov" : "fix"} ${e.off ? "off" : ""} ${h < 30 ? "tiny" : ""}" data-id="${esc(e.id)}" data-mov="${e.mov ? 1 : 0}" style="top:${top}px;height:${h}px;left:calc(${e.lane / e.lanes * 100}% + 1px);width:calc(${100 / e.lanes}% - 3px);--c:${c}">
+            ${e.mov ? `<i class="rz top" data-rz="top"></i>` : ""}<b>${e.emo ? e.emo + " " : ""}${esc(e.t)}</b><span>${hm(e.s)}–${hm(e.e)}${e.mov || e.kind === "fait" ? "" : " 🔒"}${e.off ? " · pas compté" : ""}</span>${e.mov ? `<i class="rz bot" data-rz="bot"></i>` : ""}</div>`; }).join("")}
         ${l.unplaced.length ? `<div class="unpl" title="Pas assez de place">⚠ ${dur(l.unplaced.reduce((s, u) => s + u.len, 0))} sans place</div>` : ""}</div>`; }).join("")}
     </div></div>
   </div>
-  <p class="small hint">Glisse une plage pour la déplacer, même vers un autre jour (sur téléphone : appui long puis glisse). Tire la petite barre du haut ou du bas pour changer l'heure de début ou de fin. Pour l'envoyer une autre semaine : touche-la et change le jour. 🔒 Cours, examens et trains ne bougent pas.</p>
+  <p class="small hint">Glisse une plage pour la déplacer, même vers un autre jour (sur téléphone : appui long puis glisse). Tire la petite barre du haut ou du bas pour changer l'heure de début ou de fin. Pour l'envoyer une autre semaine : touche-la et change le jour. 🔒 Cours, examens et trains ne bougent pas. ✅ = ce que tu as fait, noté tout seul d'après tes applis : touche-le pour décocher ce que tu n'as pas vraiment révisé. « ✅ J'ai fait… » : ajoute toi-même ce que tu as fait hors des applis. « ＋ Perso » : tes rendez-vous et activités perso.</p>
   <div class="legend">${Object.entries(KINDS).filter(([k]) => k !== "user").map(([k, v]) => `<span style="--c:${v.c}"><i></i>${v.l}</span>`).join("")}</div>`;
 }
 
@@ -405,45 +537,46 @@ function vRevisions() {
     <p class="small">Environ <b>${dur(total)}</b> de révisions prévues. ${ST.light[k] ? "🌙 Journée allégée." : ""} <button class="link" data-act="light" data-k="${k}">${ST.light[k] ? "Revenir à une journée normale" : "🌙 Alléger cette journée"}</button></p>
     ${!isT ? `<p class="small">📅 Aperçu : la liste réelle se fera ce jour-là, selon ce que tu auras fait d'ici là. Les rappels J n'apparaissent que quand le passage précédent est fait.</p>` : ""}</section>`;
   h += missionCard(k);
+  if (isT) { const bl = doneBlocks(T); h += `<section class="card sub-fait"><h3>✅ Ce que tu as fait aujourd'hui</h3>${bl.length ? bl.map(b => `<details class="jblock"><summary><b>${hm(b.s)}–${hm(b.e)}</b> ${esc(b.t)}${b.off ? " <span class=\"small\">(pas compté)</span>" : ""}</summary>${doneHtml(b.items)}</details>`).join("") : `<p class="small">Rien pour l'instant. Tout ce que tu fais dans tes applis (QCM, cours lus, enfants revus) apparaîtra ici tout seul.</p>`}
+    <p class="small">Décoche ce que tu n'estimes pas avoir vraiment révisé : ça ne comptera plus dans ton avancement ni dans ta mission.</p><div class="actions"><button data-act="jadd" data-k="${T}">✅ J'ai fait autre chose…</button></div></section>`; }
   // Ortho
   if (orthoActive(k)) {
     h += `<section class="card sub-ortho"><h3>🦴 Ortho : nouveaux cours (1er passage)</h3>`;
     if (onew) h += onew.items.map(id => { const c = OCH_BY[id], s = orthoChStat(c, OP), done = jStage(id) > 0;
-      return `<div class="task ${done ? "done" : ""}"><div><b>${ZONE[c.z].ico} ${esc(c.t)}</b><div class="small">${s.n ? `QCM : ${s.ok}/${s.n} réussis${s.ko ? ` · ${s.ko} à revoir` : ""}` : "Pas de QCM"}${done ? " · ✔ 1er passage fait" : ""}</div>${s.n ? bar(s.ok, s.ko, s.n) : ""}</div>
+      return `<div class="task ${done ? "done" : ""}"><div><b>${ZONE[c.z].ico} ${esc(c.t)}</b><div class="small">${s.n ? `QCM : ${s.ok}/${s.n} réussis${s.ko ? ` · ${s.ko} à revoir` : ""}` : "Pas de QCM"}${done ? ` · ✔ 1er passage fait${isAutoO(id, oD(id)[0]) ? " (noté tout seul)" : ""}` : ""}</div>${s.n ? bar(s.ok, s.ko, s.n) : ""}</div>
         <div class="tact"><a class="btn sm" href="${OURL(id)}">Ouvrir</a>${isT ? `<button class="sm ${done ? "" : "primary"}" data-act="j0" data-id="${id}">${done ? "Annuler" : "✔ Fait"}</button>` : ""}</div></div>`; }).join("");
     else h += `<p class="small">${oJ0 === OCH.length ? "🎉 Tous les cours ont eu leur 1er passage." : "Rien de nouveau ce jour-là."}</p>`;
     h += `</section><section class="card sub-rev"><h3>🔁 Ortho : rappels (méthode des J)</h3>`;
-    if (orev) h += orev.items.map(id => { const c = OCH_BY[id], n = jNext(id), L = ST.ortho[id] || [], doneT = L.length >= 2 && L[L.length - 1] === T && k === T, late = n && n.due < T && !doneT ? diffD(n.due, T) : 0, s = orthoChStat(c, OP);
-      return `<div class="task ${doneT ? "done" : ""}"><div><b>${ZONE[c.z].ico} ${esc(c.t)}</b><div class="small">${doneT ? `✔ ${L.length}e passage fait` : `${L.length + 1}e passage (J+${n.gap})`}${late ? ` · <span class="late">en retard de ${plural(late, "jour")}</span>` : ""} · QCM ${s.ok}/${s.n}</div></div>
+    if (orev) h += orev.items.map(id => { const c = OCH_BY[id], n = jNext(id), L = oD(id), doneT = L.length >= 2 && L[L.length - 1] === T && k === T, late = n && n.due < T && !doneT ? diffD(n.due, T) : 0, s = orthoChStat(c, OP);
+      return `<div class="task ${doneT ? "done" : ""}"><div><b>${ZONE[c.z].ico} ${esc(c.t)}</b><div class="small">${doneT ? `✔ ${L.length}e passage fait${isAutoO(id, T) ? " (noté tout seul)" : ""}` : `${L.length + 1}e passage (J+${n.gap})`}${late ? ` · <span class="late">en retard de ${plural(late, "jour")}</span>` : ""} · QCM ${s.ok}/${s.n}</div></div>
         <div class="tact"><a class="btn sm" href="${OURL(id)}">Ouvrir</a>${isT ? `<button class="sm ${doneT ? "" : "primary"}" data-act="jrev" data-id="${id}">${doneT ? "Annuler" : "✔ Revu"}</button>` : ""}</div></div>`; }).join("");
     else h += `<p class="small">Aucun rappel ${isT ? "aujourd'hui" : "connu pour ce jour"}.</p>`;
     if (isT) { const nx = Object.keys(P().plan).filter(d => d > T).sort().flatMap(d => P().plan[d].oNew).filter(id => !jStage(id)).slice(0, 3);
       if (nx.length) h += `<details><summary class="small">➕ En faire plus (cours prévus les jours suivants)</summary>${nx.map(id => `<div class="task"><div><b>${ZONE[OCH_BY[id].z].ico} ${esc(OCH_BY[id].t)}</b></div><div class="tact"><a class="btn sm" href="${OURL(id)}">Ouvrir</a><button class="sm" data-act="j0" data-id="${id}">✔ Fait</button></div></div>`).join("")}</details>`; }
-    h += `<p class="small">Méthode : 1er passage → lendemain → 3 jours après → 5 → 7 → 14 → 21 → 30. Chaque rappel apparaît seulement quand le précédent est fait, à compter du jour où tu l'as fait. Si le temps manque avant l'examen, les écarts se resserrent pour que chaque cours ait au moins 3 rappels. Pour revoir un cours : relis-le, puis fais ses QCM (bouton « QCM de ce chapitre » en bas du cours).</p>`;
+    h += `<p class="small">Méthode : 1er passage → lendemain → 3 jours après → 5 → 7 → 14 → 21 → 30. Chaque rappel apparaît seulement quand le précédent est fait, à compter du jour où tu l'as fait. Si le temps manque, les écarts se resserrent : au moins 3 rappels avant l'examen, puis chaque partie revue au moins ${ST.set.orthoMin || 5} fois avant le ${dFr(D.fin)}. Un passage se coche tout seul si tu lis la partie au moins 8 minutes dans l'appli ortho, si tu fais au moins la moitié de ses QCM dans la journée, ou si tu lis le cours final Desmet en entier. Pour revoir un cours : relis-le, puis fais ses QCM (bouton « QCM de ce chapitre » en bas du cours).</p>`;
     const ok2 = tk("oko") || tk("oblanc"); if (ok2) h += `<div class="task"><div><b>${ok2.emo} ${esc(ok2.t)}</b><div class="small">QCM ortho : ${oa.ok}/${oa.n} réussis · ${oa.ko} à revoir · aujourd'hui ${sharedDay("ortho", k).bonnes} bonnes</div></div><div class="tact"><a class="btn sm" href="${ST.set.orthoUrl}#/ortho">Ouvrir</a></div></div>`;
     h += `</section>`;
   }
   // MSP
   h += `<section class="card sub-msp"><h3>🩺 MSP : fiches du jour</h3>`;
   if (msp) h += msp.items.map(id => { const p = MSP_BY[id], s = ms.by[id] || { ok: 0, ko: 0 }, done = mspIsDone(p, ms);
-    return `<div class="task ${done ? "done" : ""}"><div><b>${CELL[p.c] ? CELL[p.c].ico || "" : ""} ${esc(p.t)}</b><div class="small">${p.n ? `QCM : ${s.ok}/${p.n} réussis${s.ko ? ` · ${s.ko} à revoir` : ""}` : "Lecture"}${p.k ? ` · ${plural(p.k, "cas")}` : ""}${done ? " · ✔ maîtrisée" : ""}</div>${p.n ? bar(s.ok, s.ko, p.n) : ""}</div>
+    return `<div class="task ${done ? "done" : ""}"><div><b>${CELL[p.c] ? CELL[p.c].ico || "" : ""} ${esc(p.t)}</b><div class="small">${p.n ? `QCM : ${s.ok}/${p.n} réussis${s.ko ? ` · ${s.ko} à revoir` : ""}` : "Lecture"}${p.k ? ` · ${p.k} cas` : ""}${done ? " · ✔ maîtrisée" : ""}</div>${p.n ? bar(s.ok, s.ko, p.n) : ""}</div>
       <div class="tact"><a class="btn sm" href="${MURL(id)}">Fiche</a>${p.n ? `<a class="btn sm" href="${MURL(id, "/qcm")}">QCM</a>` : ""}${isT ? `<button class="sm ${mJ(id)[0] === T ? "" : "primary"}" data-act="mspdone" data-id="${id}">${mJ(id)[0] === T && mJ(id).length === 1 ? "Annuler" : done ? "✔ Vue" : "✔ Fait"}</button>` : ""}</div></div>`; }).join("");
   else h += `<p class="small">Pas de nouvelle fiche ce jour-là.</p>`;
   const mrv = tk("mrev");
-  h += `<h4>🔁 MSP : rappels (8 rappels par fiche d'ici le 15 mai)</h4>`;
-  if (mrv) h += mrv.items.map(id => { const p = MSP_BY[id], n = mNext(id), L = mJ(id), doneT = L.length >= 2 && L[L.length - 1] === T && isT, late = n && n.due < T && !doneT ? diffD(n.due, T) : 0;
-    return `<div class="task ${doneT ? "done" : ""}"><div><b>${CELL[p.c] ? CELL[p.c].ico || "" : ""} ${esc(p.t)}</b><div class="small">${doneT ? `✔ rappel ${L.length - 1}/8 fait` : `rappel ${L.length}/8 (J+${n.gap})`}${late ? ` · <span class="late">en retard de ${plural(late, "jour")}</span>` : ""}</div></div>
+  if (mrv) h += `<h4>🔁 MSP 2e tour (après le ${dFr(MSP_FIN)})</h4>` + mrv.items.map(id => { const p = MSP_BY[id], L = mJ(id), doneT = L.length >= 2 && L[L.length - 1] === T && isT;
+    return `<div class="task ${doneT ? "done" : ""}"><div><b>${CELL[p.c] ? CELL[p.c].ico || "" : ""} ${esc(p.t)}</b><div class="small">${doneT ? "✔ revue" : "2e passage"}</div></div>
       <div class="tact"><a class="btn sm" href="${MURL(id)}">Fiche</a>${p.n ? `<a class="btn sm" href="${MURL(id, "/qcm")}">QCM</a>` : ""}${isT ? `<button class="sm ${doneT ? "" : "primary"}" data-act="mrev" data-id="${id}">${doneT ? "Annuler" : "✔ Revue"}</button>` : ""}</div></div>`; }).join("");
-  else h += `<p class="small">Aucun rappel MSP ${isT ? "aujourd'hui" : "connu pour ce jour"}.</p>`;
+  { const wk = weekOf(k); if (wk) h += `<div class="task"><div><b>${wk.ico} Semaine ${esc(wk.nom)} (${dFr(wk.a)} → ${dFr(wk.b)})</b><div class="small">Théorie : tout connaître (cours, fiches ${esc(wk.nom)} de l'appli MSP). Pratique : cas cliniques chaque jour.</div></div></div>`; }
   if (isT) { const nx = Object.keys(P().plan).filter(d => d > T).sort().flatMap(d => P().plan[d].msp).filter(id => !mJ(id).length).slice(0, 3);
     if (nx.length) h += `<details><summary class="small">➕ En faire plus (fiches prévues les jours suivants)</summary>${nx.map(id => `<div class="task"><div><b>${esc(MSP_BY[id].t)}</b></div><div class="tact"><a class="btn sm" href="${MURL(id)}">Fiche</a><button class="sm" data-act="mspdone" data-id="${id}">✔ Fait</button></div></div>`).join("")}</details>`; }
   const mko = tk("mspko") || tk("mspblanc"); if (mko) h += `<div class="task"><div><b>${mko.emo} ${esc(mko.t)}</b><div class="small">${ms.ko} QCM MSP à revoir · aujourd'hui ${sharedDay("msp", k).bonnes} bonnes</div></div><div class="tact"><a class="btn sm" href="${ST.set.mspUrl}#/msp/mix">Ouvrir</a></div></div>`;
-  h += `<p class="small">Une fiche est cochée toute seule quand tu as réussi 90 % de ses QCM. Ordre : OTR (en lien avec l'ortho), neuro, respi, sport, gériatrie.</p></section>`;
+  h += `<p class="small">Une fiche est cochée toute seule quand tu la lis au moins 5 minutes, quand tu fais au moins la moitié de ses QCM dans la journée, quand tu revois son enfant dans l'appli Pathologies, ou quand tu as réussi 90 % de ses QCM. Objectif : toutes les fiches vues une fois au ${dFr(addD(MSP_FIN, 1))}, sans méthode des J. Les fiches respi et neuro sont dans leur semaine de janvier.</p></section>`;
   // Anat
   h += `<section class="card sub-anat"><h3>🧠 Anat</h3>`;
   if (anat) {
-    const done = isT ? an.todayN : 0, sug = [...an.blocks].sort((a, b) => (b.ko * 3 + b.todo) - (a.ko * 3 + a.todo)), rot = diffD(D.debut, k) % 3, pick = [sug[rot % sug.length], sug[(rot + 1) % sug.length]].filter(Boolean);
-    h += `<div class="task"><div><b>${anat.n} QCM ${isT ? "aujourd'hui" : "ce jour-là"}</b>${isT && an.live ? `<div class="small">Déjà répondu aujourd'hui : <b>${done}</b> / ${anat.n}</div>${bar(Math.min(done, anat.n), 0, anat.n)}` : ""}</div></div>
+    const done = isT ? anatDone(T) || 0 : 0, sug = [...an.blocks].sort((a, b) => (b.ko * 3 + b.todo) - (a.ko * 3 + a.todo)), rot = diffD(D.debut, k) % 3, pick = [sug[rot % sug.length], sug[(rot + 1) % sug.length]].filter(Boolean);
+    h += `<div class="task"><div><b>${anat.n} QCM ${isT ? "aujourd'hui" : "ce jour-là"}</b>${isT && (an.live || done) ? `<div class="small">Déjà répondu aujourd'hui : <b>${done}</b> / ${anat.n}</div>${bar(Math.min(done, anat.n), 0, anat.n)}` : ""}</div></div>
       ${an.ko ? `<p class="small">Commence par le paquet <b>Échecs</b> (${an.ko} QCM) dans l'onglet Général.</p>` : ""}
       <p class="small">Puis, par exemple :</p>${pick.map(b => `<div class="task"><div><b>${CAT[b.c]} · ${REG[b.r]}</b><div class="small">${an.live ? `${b.todo} jamais faits · ${b.ko} échecs · ${b.ok}/${b.n} réussis` : `${b.n} QCM`}</div></div><div class="tact"><button class="sm" data-act="anat" data-c="${b.c}" data-r="${b.r}">Ouvrir</button></div></div>`).join("")}`;
   } else h += `<p class="small">${an.rest <= 0 ? "🎉 Tout est réussi !" : "Pas de QCM prévu ce jour-là."}</p>`;
@@ -451,15 +584,16 @@ function vRevisions() {
   h += `</section>`;
   // Bilan
   h += `<section class="card"><h3>📊 Où tu en es</h3>
-    <p><b>Ortho</b> (pour le ${dLong(EXAM_ORTHO)}) : ${oJ0}/${OCH.length} cours vus au moins une fois · QCM ${oa.ok}/${oa.n}</p>${bar(oJ0, 0, OCH.length)}
-    <p><b>Ortho</b> : ${OCH.filter(c => jStage(c.id) >= 4).length}/${OCH.length} cours vus + revus 3 fois</p>${bar(OCH.filter(c => jStage(c.id) >= 4).length, 0, OCH.length)}
-    <p><b>MSP</b> (1er février : tout vu · 20 mai : tout revu 8 fois) : ${MSP_P.filter(p => mspIsDone(p, ms)).length}/${MSP_P.length} fiches vues · ${MSP_P.filter(p => mJ(p.id).length >= 9).length}/${MSP_P.length} revues 8 fois · QCM ${ms.ok}/${ms.n}</p>${bar(ms.ok, ms.ko, ms.n)}
-    <p><b>Anat</b> (1er février : tout réussi) : ${an.ok}/${an.total} QCM réussis · ${an.todo} jamais faits · ${an.ko} échecs</p>${bar(an.ok, an.ko, an.total)}
-    <p><b>Anat</b> (20 mai : 2e réussite) : ${an.ok2}/${an.total} QCM réussis depuis le 1er février</p>${bar(an.ok2, 0, an.total)}
+    <p><b>OTR</b> (pour le ${dLong(EXAM_ORTHO)}) : ${oJ0}/${OCH.length} parties vues au moins une fois · QCM ${oa.ok}/${oa.n}</p>${bar(oJ0, 0, OCH.length)}
+    <p><b>OTR</b> : ${OCH.filter(c => jStage(c.id) >= 4).length}/${OCH.length} parties vues + revues 3 fois (4 janvier)</p>${bar(OCH.filter(c => jStage(c.id) >= 4).length, 0, OCH.length)}
+    <p><b>OTR</b> : ${OCH.filter(c => jStage(c.id) >= (ST.set.orthoMin || 5)).length}/${OCH.length} parties revues ${ST.set.orthoMin || 5} fois (${dFr(D.fin)})</p>${bar(OCH.filter(c => jStage(c.id) >= (ST.set.orthoMin || 5)).length, 0, OCH.length)}
+    <p><b>MSP</b> (${dFr(addD(MSP_FIN, 1))} : tout vu une fois) : ${MSP_P.filter(p => mspIsDone(p, ms)).length}/${MSP_P.length} fiches vues · ${MSP_P.filter(p => mJ(p.id).length >= 2).length}/${MSP_P.length} revues une 2e fois · QCM ${ms.ok}/${ms.n}</p>${bar(MSP_P.filter(p => mspIsDone(p, ms)).length, 0, MSP_P.length)}
+    <p><b>Anat</b> (${dFr(ANAT_FIN)} : tout réussi) : ${an.ok}/${an.total} QCM réussis · ${an.todo} jamais faits · ${an.ko} échecs</p>${bar(an.ok, an.ko, an.total)}
+    <p><b>Anat</b> (${dFr(FIN2)} : 2e réussite) : ${an.ok2}/${an.total} QCM réussis depuis le ${dFr(FEB1)}</p>${bar(an.ok2, 0, an.total)}
     ${an.live ? "" : `<p class="small">⚠ Je ne vois pas encore ta progression d'anat : j'utilise tes chiffres (Cours & exams → Réglages). Une fois les applis sur le même site, elle se lit toute seule.</p>`}
     <p class="small">🎁 Les récompenses (XP, croquettes, animaux, enfants) viennent des QCM que tu fais dans les applis ortho, MSP et anat : le planning ne les compte pas une deuxième fois.</p></section>`;
   // Tableau méthode des J
-  h += `<details class="card"><summary><b>📋 Tableau de la méthode des J (ortho)</b></summary>${SN.ortho.zones.map(z => `<h4>${z.ico} ${esc(z.nom)}</h4>${OCH.filter(c => c.z === z.id).map(c => { const L = ST.ortho[c.id] || [], n = jNext(c.id);
+  h += `<details class="card"><summary><b>📋 Tableau de la méthode des J (OTR)</b></summary>${SN.ortho.zones.map(z => `<h4>${z.ico} ${esc(z.nom)}</h4>${OCH.filter(c => c.z === z.id).map(c => { const L = oD(c.id), n = jNext(c.id);
       return `<div class="jrow"><span>${esc(c.t)}</span><span class="jdots">${L.map((d, i) => `<i title="${dLong(d)}">${i === 0 ? "J0" : "R" + i}</i>`).join("")}</span><span class="small">${n ? `prochain : ${n.due <= T ? "<b>à faire</b>" : dShort(n.due)}` : "pas commencé"}</span></div>`; }).join("")}`).join("")}</details>`;
   return h;
 }
@@ -525,8 +659,16 @@ function vCours() {
     <div class="actions"><button class="primary" data-act="addextra">＋ Ajouter un cours ou un examen</button></div></section>
     <section class="card"><h2>⚙️ Réglages</h2>
       <label class="frow">Date limite des 1ers passages en ortho <input type="date" data-act="set" data-f="orthoFin" value="${esc(S.orthoFin)}" min="${D.debut}" max="${addD(EXAM_ORTHO, -5)}"></label>
-      <p class="small">Par défaut le 24 décembre : chaque cours a alors le temps d'avoir ses rappels J+1, J+3 et J+5 avant l'examen.</p>
-      <label class="frow"><input type="checkbox" data-act="setb" data-f="orthoApres" ${S.orthoApres ? "checked" : ""}> Continuer l'ortho après l'examen</label>
+      <p class="small">Par défaut le 28 décembre : chaque partie a encore le temps d'avoir ses 3 rappels avant l'examen (les écarts se resserrent si besoin).</p>
+      <label class="frow"><input type="checkbox" data-act="setb" data-f="orthoApres" ${S.orthoApres ? "checked" : ""}> Continuer l'OTR après l'examen (rappels jusqu'au ${dFr(D.fin)})</label>
+      <label class="frow">Nombre de passages minimum de chaque partie d'OTR avant la fin <input type="number" min="4" max="10" data-act="set" data-f="orthoMin" value="${esc(S.orthoMin || 5)}"></label>
+      <h4>Dates</h4>
+      <label class="frow">Fin du planning <input type="date" data-act="set" data-f="fin" value="${esc(S.fin)}" min="2027-02-01"></label>
+      <label class="frow">MSP : tout vu une fois au plus tard le <input type="date" data-act="set" data-f="mspFin" value="${esc(S.mspFin)}"></label>
+      <label class="frow">Anat : tout réussi au plus tard le <input type="date" data-act="set" data-f="anatFin" value="${esc(S.anatFin)}"></label>
+      <label class="frow">Semaine respi : à partir du <input type="date" data-act="set" data-f="respiWeek" value="${esc(S.respiWeek)}"></label>
+      <label class="frow">Semaine neuro : à partir du <input type="date" data-act="set" data-f="neuroWeek" value="${esc(S.neuroWeek)}"></label>
+      <p class="small">Après un changement de date, rouvre l'appli pour que tout le planning soit recalculé.</p>
       <h4>Anat (si l'appli d'anat n'est pas sur le même site)</h4>
       <div class="frow3"><label>QCM au total <input type="number" data-act="set" data-f="anatTotal" value="${esc(S.anatTotal)}"></label><label>Réussis <input type="number" data-act="set" data-f="anatOk" value="${esc(S.anatOk)}"></label><label>Échecs <input type="number" data-act="set" data-f="anatKo" value="${esc(S.anatKo)}"></label></div>
       <h4>Adresses des applis</h4>
@@ -553,6 +695,20 @@ function blockForm(b) {
     <label class="frow">Note <textarea id="fN" rows="2">${esc(b.note || "")}</textarea></label>
     <div class="actions"><button class="primary" data-act="saveblock" data-id="${b.id || ""}">Enregistrer</button>${nw ? "" : `<button class="danger" data-act="delblock" data-id="${b.id}">Supprimer</button>`}</div>`);
 }
+function doneForm(k) {
+  const now = new Date(), e = k === realToday() ? Math.max(DAY0 + 30, Math.min(DAY1, Math.round((now.getHours() * 60 + now.getMinutes()) / 5) * 5)) : 720, s0 = Math.max(DAY0, e - 60);
+  const oOpt = SN.ortho.zones.map(z => `<optgroup label="${esc(z.nom)}">${OCH.filter(c => c.z === z.id).map(c => `<option value="${c.id}">${esc(c.t)}</option>`).join("")}</optgroup>`).join("");
+  const mOpt = SN.msp.cells.map(c => `<optgroup label="${esc(c.nom)}">${MSP_P.filter(p => p.c === c.id).map(p => `<option value="${p.id}">${esc(p.t)}</option>`).join("")}</optgroup>`).join("");
+  modal(`<h2>✅ J'ai fait…</h2><p class="small">Pour ce que tu as révisé hors des applis (livre, fiches papier, cas cliniques…). Ce que tu fais dans les applis est déjà noté tout seul.</p>
+    <label class="frow">Quoi <select id="jT" data-act="jtype"><option value="ortho">🦴 Une partie d'OTR (Desmet / Papalia)</option><option value="msp">🩺 Une fiche MSP</option><option value="anat">🧠 Des QCM d'anat</option><option value="enfants">👶 Des pathologies / enfants</option><option value="respi">🫁 Respi</option><option value="neuro">🧠 Neuro</option><option value="cas">🩻 Des cas cliniques</option><option value="autre">✍️ Autre</option></select></label>
+    <label class="frow jf jf-ortho">Partie <select id="jO">${oOpt}</select></label>
+    <label class="frow jf jf-msp" hidden>Fiche <select id="jM">${mOpt}</select></label>
+    <label class="frow jf jf-n" hidden>Combien <input id="jN" type="number" min="0" value="10"></label>
+    <label class="frow jf jf-l" hidden>Détail (facultatif) <input id="jL" maxlength="80" placeholder="ex. pneumothorax, BPCO, AVC…"></label>
+    <label class="frow">Jour <input id="jD" type="date" value="${k}" min="${addD(D.debut, -10)}" max="${realToday()}"></label>
+    <div class="frow3"><label>De <input id="jS" type="time" value="${toHHMM(s0)}" step="300"></label><label>À <input id="jF" type="time" value="${toHHMM(e)}" step="300"></label></div>
+    <div class="actions"><button class="primary" data-act="jsave">Ajouter</button></div>`);
+}
 function taskHtml(tk) {
   const { ms } = P(), OP = ORTP();
   if (tk.key === "onew" || tk.key === "orev") return `<ul>${tk.items.map(id => `<li><a href="${OURL(id)}">${esc(OCH_BY[id].t)}</a> <span class="small">(QCM ${orthoChStat(OCH_BY[id], OP).ok}/${orthoChStat(OCH_BY[id], OP).n})</span></li>`).join("")}</ul>`;
@@ -564,6 +720,7 @@ function openEvent(id) {
   const e = EVMAP[id]; if (!e) return;
   const when = e.s != null ? `<p class="small">${dLong(e.k || TODAY())} · ${hm(e.s)}–${hm(e.e)} (${dur(e.e - e.s)})</p>` : "";
   if (e.kind === "user") { const b = ST.blocks[e.uid]; return blockForm({ ...b }); }
+  if (e.kind === "fait") return modal(`<h2>✅ ${esc(e.t)}</h2>${when}<p class="small">Noté tout seul d'après tes applis (ou ajouté par toi). Décoche ce que tu n'estimes pas avoir vraiment révisé : ça ne comptera plus dans ton avancement ni dans ta mission.</p>${doneHtml(e.items)}`);
   let body = "";
   if (e.kind === "cours") body = `<p>🔒 Cours fixe : il ne peut pas être déplacé.</p>`;
   if (e.kind === "train") body = `<p>🔒 Trajet en train (1 h) lié au cours.</p><p>${esc(e.note || "")}</p><div class="actions"><a class="btn primary" href="${ST.set.anatUrl}">🧠 Ouvrir les QCM d'anat</a></div>`;
@@ -615,10 +772,17 @@ const ACT = {
   gorev: el => { closeModal(); RK = el.dataset.k; go("revisions"); },
   rk: el => { const k = addD(RK < TODAY() ? TODAY() : RK, +el.dataset.d); if (k >= TODAY() && k <= D.fin) { RK = k; render(); } },
   light: el => { const k = el.dataset.k; if (ST.light[k]) delete ST.light[k]; else ST.light[k] = 1; save(); render(); },
-  j0: el => { const id = el.dataset.id, T = TODAY(), L = ST.ortho[id] || []; if (L.length === 1 && L[0] === T) delete ST.ortho[id]; else if (!L.length) ST.ortho[id] = [T]; save(); render(); },
-  jrev: el => { const id = el.dataset.id, T = TODAY(), L = ST.ortho[id] || []; if (L.length >= 2 && L[L.length - 1] === T) L.pop(); else if (L.length && L[L.length - 1] !== T) L.push(T); ST.ortho[id] = L; save(); render(); },
-  mspdone: el => { const id = el.dataset.id, T = TODAY(), L = mJ(id); if (L.length === 1 && L[0] === T) { delete ST.mspJ[id]; delete ST.msp[id]; } else if (!L.length) ST.mspJ[id] = [T]; save(); render(); },
-  mrev: el => { const id = el.dataset.id, T = TODAY(), L = mJ(id).slice(); if (L.length >= 2 && L[L.length - 1] === T) L.pop(); else if (L.length && L[L.length - 1] !== T) L.push(T); ST.mspJ[id] = L; save(); render(); },
+  j0: el => { const id = el.dataset.id, T = TODAY(), L = oD(id); if (!L.length || (L.length === 1 && L[0] === T)) togglePass("o", id, T); save(); render(); },
+  jrev: el => { const id = el.dataset.id, T = TODAY(), L = oD(id); if (L.length && (L[L.length - 1] === T ? L.length >= 2 : true)) togglePass("o", id, T); save(); render(); },
+  mspdone: el => { const id = el.dataset.id, T = TODAY(), L = mJ(id); if (!L.length || (L.length === 1 && L[0] === T)) { togglePass("m", id, T); if (!mJ(id).length) delete ST.msp[id]; } save(); render(); },
+  mrev: el => { const id = el.dataset.id, T = TODAY(), L = mJ(id); if (L.length && (L[L.length - 1] === T ? L.length >= 2 : true)) togglePass("m", id, T); save(); render(); },
+  jadd: el => doneForm(el.dataset.k && el.dataset.k <= realToday() ? el.dataset.k : realToday()),
+  jsave: () => { const ty = $("#jT").value, d = $("#jD").value, s = toMin($("#jS").value), e = toMin($("#jF").value), n = Math.max(0, +$("#jN").value || 0), l = $("#jL").value.trim();
+    if (!d || d > realToday()) return toast("Choisis un jour passé ou aujourd'hui."); if (s == null || e == null || e <= s) return toast("Vérifie les heures (la fin après le début).");
+    const x = { id: "d" + Date.now().toString(36), ty, d, s, e, l };
+    if (ty === "ortho") { x.ref = $("#jO").value; x.l = OCH_BY[x.ref].t; } else if (ty === "msp") { x.ref = $("#jM").value; x.l = MSP_BY[x.ref].t; } else if (ty !== "respi" && ty !== "neuro" && ty !== "autre" || n) x.n = n;
+    ST.done.push(x); save(); closeModal(); render(); toast("Ajouté ✅"); },
+  jdel: el => { ST.done = ST.done.filter(x => x.id !== el.dataset.id); save(); closeModal(); render(); },
   anat: el => { const s = loadK("revanat-settings-v1", {}) || {}; s.reg = el.dataset.r; saveK("revanat-settings-v1", s); location.href = `${ST.set.anatUrl}#/${el.dataset.c}`; },
   mw: el => { const W = weeks(), i = W.indexOf(MW) + +el.dataset.d; if (W[i]) { MW = W[i]; render(); } },
   recette: el => modal(recHtml(REC[el.dataset.id])),
@@ -642,19 +806,21 @@ const ACT = {
   export: () => { const b = new Blob([JSON.stringify(ST, null, 1)], { type: "application/json" }), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `planning-kine-${realToday()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 };
 const CHANGE = {
+  joff: el => { if (el.checked) delete ST.jOff[el.dataset.id]; else ST.jOff[el.dataset.id] = 1; save(); el.closest(".jline").classList.toggle("off", !el.checked); render(); },
+  jtype: el => { const t = el.value, show = { "jf-ortho": t === "ortho", "jf-msp": t === "msp", "jf-n": !["ortho", "msp"].includes(t), "jf-l": !["ortho", "msp", "anat"].includes(t) }; for (const c in show) document.querySelectorAll("." + c).forEach(x => { x.hidden = !show[c]; }); },
   meal: el => { ST.meals[el.dataset.k + "|" + el.dataset.m] = el.value; save(); render(); },
   shop: el => { if (el.checked) ST.shop[el.dataset.k] = 1; else delete ST.shop[el.dataset.k]; save(); el.closest(".shop").classList.toggle("done", el.checked); },
   charge: el => { const k = el.dataset.k; if (el.value.trim()) ST.sport[k] = el.value.trim(); else delete ST.sport[k]; save(); },
-  set: el => { const f = el.dataset.f; let v = el.value; if (el.type === "number") v = Math.max(0, +v || 0); if (/Url$/.test(f) && v && !v.endsWith("/")) v += "/"; ST.set[f] = v; save(); toast("Enregistré"); },
+  set: el => { const f = el.dataset.f; let v = el.value; if (el.type === "number") v = Math.max(0, +v || 0); if (/Url$/.test(f) && v && !v.endsWith("/")) v += "/"; ST.set[f] = v; save(); toast("Enregistré"); if (["fin", "mspFin", "anatFin", "respiWeek", "neuroWeek", "orthoMin"].includes(f)) setTimeout(() => location.reload(), 600); },
   setb: el => { ST.set[el.dataset.f] = el.checked; save(); },
   import: el => { const f = el.files[0]; if (!f) return; f.text().then(t => { const o = JSON.parse(t); if (!o || typeof o !== "object" || !o.set) throw 0; ST = { ...JSON.parse(JSON.stringify(DEF)), ...o }; save(); render(); toast("Planning restauré"); }).catch(() => toast("Ce fichier n'est pas une sauvegarde du planning.")); }
 };
-document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (!el || el.tagName === "SELECT" || el.tagName === "INPUT" && el.type !== "button") return; if (el.closest(".grid") && el.classList.contains("ev")) return; const f = ACT[el.dataset.act]; if (f) { e.preventDefault(); f(el); } });
+document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (!el || el.tagName === "SELECT" || el.tagName === "INPUT" && el.type !== "button" || el.tagName === "LABEL") return; if (el.closest(".grid") && el.classList.contains("ev")) return; const f = ACT[el.dataset.act]; if (f) { e.preventDefault(); f(el); } });
 document.addEventListener("change", e => { const el = e.target.closest("[data-act]"); if (el && CHANGE[el.dataset.act]) CHANGE[el.dataset.act](el); });
 function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 function go(tab) { TAB = tab; location.hash = "#/" + tab; render(); window.scrollTo(0, 0); }
 addEventListener("hashchange", () => { closeModal(); const t = (location.hash.slice(2) || "planning").split("/")[0]; if (t !== TAB) { TAB = t; render(); } });
-addEventListener("storage", e => { if (e.key === KEY) { ST = loadK(KEY, ST); } render(); });
+addEventListener("storage", e => { if (e.key === KEY) { ST = loadK(KEY, ST); } JC = null; if (!document.querySelector(".modal")) render(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !drag && !document.querySelector(".modal")) render(); });
 
 // ======================== Glisser-déposer et étirer ========================
